@@ -38,7 +38,7 @@ if (post.status !== 'published' || !post.published) {
       <p>
         This post is the long version of that sentence: why this site exists, what it actually runs
         on, and how a change to this page travels from a text editor to the CloudFront edge without
-        a single stored cloud credential, with Claude Code doing most of the typing and a pipeline
+        a single stored AWS key, with Claude Code doing most of the typing and a pipeline
         doing all of the deploying.
       </p>
     </section>
@@ -132,11 +132,10 @@ if (post.status !== 'published' || !post.published) {
           </dd>
         </div>
         <div>
-          <dt>There is no API key anywhere in this stack</dt>
+          <dt>The chatbot needs no API key</dt>
           <dd>
             The Lambda calls Claude Haiku 4.5 through Amazon Bedrock with its own execution role.
-            No Secrets Manager, no rotation, nothing to leak. The "no long-lived credentials"
-            claim covers the chatbot too.
+            No Secrets Manager, no rotation, nothing to leak.
           </dd>
         </div>
         <div>
@@ -212,6 +211,14 @@ if (post.status !== 'published' || !post.published) {
             Lambda role can update one function's code and nothing else; the plan role is
             read-only; the apply role trusts only the <code>production</code> Environment's subject
             claim, so the human approval is enforced by IAM, not by convention.
+          </dd>
+        </div>
+        <div>
+          <dt>Cloudflare is the one exception</dt>
+          <dd>
+            Its DNS token is stored as an encrypted GitHub secret, never in the code. Pull requests
+            use a token that can only read. The one that can edit is used only by a run from main
+            that a person has approved.
           </dd>
         </div>
         <div>

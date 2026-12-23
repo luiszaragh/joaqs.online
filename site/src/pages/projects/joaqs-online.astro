@@ -56,13 +56,13 @@ const modules = [
     </section>
 
     <section>
-      <h2>Access without stored keys</h2>
+      <h2>AWS access without stored keys</h2>
       <p>{access}</p>
       <ul>
         <li>
           For each run, GitHub signs a short-lived token. AWS checks it and returns temporary
-          credentials for one role. Nothing durable is kept on GitHub&rsquo;s side, so there is no key
-          to leak and none to rotate.
+          credentials for one role. No AWS key is kept on GitHub&rsquo;s side, so there is none to leak
+          or rotate.
         </li>
         <li>
           Each job that touches AWS has its own least-privilege role. The site role can write one
@@ -72,6 +72,11 @@ const modules = [
         <li>
           The trust policies name GitHub&rsquo;s immutable owner and repository IDs, so a renamed or
           recreated repository cannot inherit the access.
+        </li>
+        <li>
+          Cloudflare is the one exception. Its DNS token is stored as an encrypted GitHub secret, never
+          in the code. Pull requests use a token that can only read. The one that can edit is used only
+          by a run from main that a person has approved.
         </li>
       </ul>
     </section>

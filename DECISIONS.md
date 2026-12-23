@@ -1199,6 +1199,8 @@ A review of everything that is internet-facing, followed by the fixes.
   plan differs from the one shown.
 - A plan only gets a Cloudflare token that can read DNS, and stops without one. It runs a branch's
   code before anyone has read it, so it never falls back to the token that can edit.
+- The site used to say "no stored cloud keys". That is true for AWS only, so it now says AWS, and
+  names the Cloudflare token as the one secret GitHub stores.
 - The CDN is cleared with one `/*` path instead of #59's list. Lighthouse runs after a deploy.
 - The plan role can no longer read visitor data: access logs, chat logs and table rows.
 - The chatbot's tests run on every pull request (#63 left them unwired), together with a check of

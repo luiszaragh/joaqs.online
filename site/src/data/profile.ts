@@ -187,11 +187,11 @@ export const projects = [
     title: 'joaqs.online on AWS',
     status: 'live',
     summary:
-      'This website: a serverless stack on AWS and Cloudflare, provisioned with Terraform and released by GitHub Actions without a single stored cloud key.',
+      'This website: a serverless stack on AWS and Cloudflare, provisioned with Terraform and released by GitHub Actions without a single stored AWS key.',
     stack: ['Terraform', 'AWS', 'Cloudflare', 'GitHub Actions'],
     highlights: [
       'Architected and provisioned 51 AWS and Cloudflare resources across 5 reusable Terraform modules (S3, CloudFront with Origin Access Control, ACM, Lambda, DynamoDB, Cloudflare DNS), with encrypted S3 remote state and state locking. Operated the production stack for under $1/month on pay-per-request serverless infrastructure.',
-      'Eliminated long-lived cloud credentials by federating GitHub Actions to AWS IAM through OIDC, with trust policies scoped to a single repository and branch. Enforced Gitleaks secret scanning across full Git history and Checkov/TFLint policy checks as blocking gates on every infrastructure change.',
+      'Eliminated long-lived AWS credentials by federating GitHub Actions to AWS IAM through OIDC, with trust policies scoped to a single repository and branch. Enforced Gitleaks secret scanning across full Git history and Checkov/TFLint policy checks as blocking gates on every infrastructure change.',
       'Engineered a GitHub Actions CI/CD pipeline that builds, deploys to S3, invalidates the CloudFront cache, and runs a post-deploy health check, releasing every commit to production in about 30 seconds. Codified a $10/month AWS Budgets alarm with SNS alerting to cap spend.',
       'Developed a serverless AI chatbot on AWS Lambda and Amazon Bedrock with a DynamoDB response cache keyed on a SHA-256 content fingerprint. The cache serves 51% of queries at 0.2 s median latency instead of 1.3 s (6.5× faster) and cuts p95 latency from 2.7 s to 0.24 s.',
     ],
