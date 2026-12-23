@@ -7,9 +7,9 @@ data "aws_caller_identity" "current" {}
 # ---------------------------------------------------------------------------
 
 resource "aws_s3_bucket" "site" {
-  # checkov:skip=CKV_AWS_18:Access logging lands in M6 with the CloudFront logs
-  # and the Athena queries that read them (DECISIONS.md #22). Enabling it now
-  # would pay to store logs nobody reads.
+  # checkov:skip=CKV_AWS_18:Every visitor reaches this bucket through CloudFront,
+  # and those requests are logged there (modules/observability/logs.tf). A second
+  # log of the same reads would add only CloudFront's own.
   # checkov:skip=CKV_AWS_145:SSE-S3 is deliberate, not an oversight. See the
   # encryption resource below — KMS adds a per-request charge and a key policy
   # to keep in sync with the OAC principal, to protect HTML that is served to
@@ -119,6 +119,26 @@ data "aws_iam_policy_document" "site" {
       test     = "StringEquals"
       variable = "AWS:SourceArn"
       values   = [aws_cloudfront_distribution.this.arn]
+    }
+  }
+
+  # S3 still answers plain HTTP. CloudFront and the pipeline already use TLS, so
+  # this refuses only a caller that got it wrong.
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.site.arn, "${aws_s3_bucket.site.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
     }
   }
 }

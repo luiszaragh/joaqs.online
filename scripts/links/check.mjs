@@ -10,8 +10,10 @@
  *
  * So the division of labour is:
  *   lychee      external URLs, and links inside the markdown docs
- *   this file   every SAME-SITE link in the built HTML, plus its fragment —
- *               root-relative (`/#about`) and absolute (`https://…/blog/`)
+ *   this file   every SAME-SITE link in the built HTML, plus its fragment:
+ *               root-relative (`/#about`), absolute (`https://…/blog/`) and
+ *               on the page itself (`#about`), and every file the stylesheets
+ *               load, so a deleted font fails here and not in a reader's browser
  *
  * Absolute same-site links are checked here, and NOT by lychee, because
  * lychee would resolve them over the network against the *currently deployed*
@@ -47,13 +49,25 @@ if (!existsSync(root)) {
 }
 
 const pages = [];
+const stylesheets = [];
 (function walk(dir) {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) walk(path);
     else if (path.endsWith('.html')) pages.push(path);
+    else if (path.endsWith('.css')) stylesheets.push(path);
   }
 })(root);
+
+// No pages means the build went somewhere else. Passing would hide that.
+if (pages.length === 0) {
+  console.error(`No HTML under ${root}.`);
+  process.exit(1);
+}
+
+/** Every same-site URL a stylesheet or a <style> block loads. */
+const cssUrls = (css) =>
+  [...css.matchAll(/url\(\s*["']?(\/(?!\/)[^"')\s]+)["']?\s*\)/g)].map((m) => m[1]);
 
 /** Resolve a root-relative path the way a static host does. */
 function resolveTarget(pathname, fromPage) {
@@ -76,19 +90,23 @@ for (const page of pages) {
   // build by exactly the same rules below.
   const links = [...html.matchAll(/(?:href|src)="([^"]+)"/g)]
     .map((m) => m[1])
+    .concat(cssUrls(html))
     .map((href) => {
+      if (href.startsWith('//')) return null; // another host, not a path
       if (href.startsWith('/')) return href;
+      if (href.startsWith('#') && href.length > 1) return href;
       if (siteOrigin && href.startsWith(siteOrigin)) {
         const rest = href.slice(siteOrigin.length);
         return rest === '' ? '/' : rest;
       }
-      return null; // external, mailto:, a fragment on this page, a data: URI
+      return null; // external, mailto:, a data: URI
     })
     .filter((href) => href !== null);
 
   for (const link of new Set(links)) {
     checked++;
-    const [pathname, fragment] = link.split('#');
+    const [address, fragment] = link.split('#');
+    const pathname = decodeURI(address.split('?')[0]);
     const target = resolveTarget(pathname, page);
     const where = relative(root, page).replaceAll('\\', '/');
 
@@ -110,10 +128,21 @@ for (const page of pages) {
   }
 }
 
+for (const sheet of stylesheets) {
+  for (const url of new Set(cssUrls(readFileSync(sheet, 'utf8')))) {
+    checked++;
+    if (!existsSync(join(root, decodeURI(url.split(/[?#]/)[0])))) {
+      failures.push(`${relative(root, sheet).replaceAll('\\', '/')}  ->  ${url}  (no such file)`);
+    }
+  }
+}
+
 if (failures.length > 0) {
   console.error(`${failures.length} broken internal link(s):\n`);
   for (const failure of failures) console.error(`  ${failure}`);
   process.exit(1);
 }
 
-console.log(`${checked} internal links across ${pages.length} pages — all resolve, fragments included.`);
+console.log(
+  `${checked} internal links across ${pages.length} pages and ${stylesheets.length} stylesheets all resolve, fragments included.`,
+);

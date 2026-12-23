@@ -1,48 +1,33 @@
 ---
 import DocumentLayout from '../layouts/DocumentLayout.astro';
 
-// CloudFront maps both 403 and 404 to this page — a private S3 bucket answers
+// CloudFront maps both 403 and 404 to this page: a private S3 bucket answers
 // "missing key" with 403, not 404, because the bucket policy grants GetObject
 // and not ListBucket. infra/modules/site/cloudfront.tf
 ---
 
 <DocumentLayout
-  title="Not found — Luis Zara"
+  title="Page not found - Luis Zara"
   description="That page does not exist on this site."
-  statusLabel="Error 404"
   noindex
 >
-  <main id="main" class="doc">
-    <p class="code">Error 404</p>
-    <h1>That file isn&rsquo;t here.</h1>
-    <p>
-      The address is either mistyped or points at something that has since moved.
-      <a href="/">Back to the front page.</a>
-    </p>
+  <main id="main" class="page prose">
+    <header class="page-head">
+      <h1>This page isn&rsquo;t here</h1>
+      <p class="summary">
+        The address is mistyped, or it points at something that has since moved.
+      </p>
+    </header>
+    <p class="home"><a class="btn" href="/">Go to the home page</a></p>
   </main>
 </DocumentLayout>
 
 <style>
-  .doc {
-    max-width: var(--page-max);
-    margin-inline: auto;
-    padding: var(--space-2xl) var(--page-gutter);
+  .home {
+    margin-top: var(--space-lg);
   }
 
-  .code {
-    font-family: var(--font-chrome);
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    color: var(--color-ink-3);
-    margin-bottom: var(--space-sm);
-  }
-
-  h1 {
-    font-size: var(--text-3xl);
-  }
-
-  h1 + p {
-    margin-top: var(--space-md);
+  .btn {
+    min-height: 44px;
   }
 </style>

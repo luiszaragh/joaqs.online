@@ -135,6 +135,22 @@ resource "aws_lambda_permission" "chat_invoke_from_cloudfront" {
   source_arn    = module.site.cloudfront_distribution_arn
 }
 
+# Alarms on the chatbot, mailed to the same address as the budget.
+#
+# depends_on because the pipeline's role gains the right to create alarms in
+# the same apply that creates them. IAM can still take a few seconds to agree:
+# if the first apply stops on cloudwatch:PutMetricAlarm, run it again.
+module "alerts" {
+  source = "./modules/alerts"
+
+  project        = var.project
+  function_name  = module.chatbot.function_name
+  log_group_name = module.chatbot.log_group_name
+  alert_email    = var.budget_alert_email
+
+  depends_on = [module.cicd]
+}
+
 # Budget alarm and its SNS topic. Pinned to us-east-1: AWS Budgets is a global
 # service anchored there, and budget notifications are documented and tooled
 # around a us-east-1 topic. The alternative is an apply-time failure that is

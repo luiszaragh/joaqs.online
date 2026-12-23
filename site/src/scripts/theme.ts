@@ -1,70 +1,136 @@
 /**
- * The one place theme state changes. DECISIONS.md #51.
+ * The one place theme state changes. DECISIONS.md #65.
  *
- * Two components render theme controls — the wheel in the sidebar and the
- * compact cycle button in the status bar — and both call in here, so the
- * stored value, the fade, and the <html> attribute can never be juggled by
- * two copies of the same logic. Both listen for `theme:mode` to keep their
- * own UI in step, whichever control was touched.
+ * Four modes. Light, Dark and System are choices; Adaptive follows the
+ * visitor's own clock and is what a first visit gets. localStorage 'theme'
+ * holds the choice; nothing stored means Adaptive.
  *
- * The three states mirror what the pre-paint script in BaseLayout already
- * honours: stored 'light' or 'dark' wins; nothing stored means the OS
- * preference governs. 'system' here simply erases the stored choice.
+ * <html data-mode> is the choice, <html data-palette> the colours it leads to
+ * right now. The inline script in BaseLayout sets both before first paint with
+ * the same table as below; keep the two in step.
  */
 
-export type ThemeMode = 'light' | 'system' | 'dark';
+export type Mode = 'light' | 'dark' | 'system' | 'adaptive';
+export type Palette = 'morning' | 'day' | 'evening' | 'night';
 
-export function currentMode(): ThemeMode {
-  try {
-    const stored = localStorage.getItem('theme');
-    if (stored === 'light' || stored === 'dark') return stored;
-  } catch {
-    /* blocked storage — behave as system */
-  }
-  return 'system';
+const root = document.documentElement;
+const dark = window.matchMedia('(prefers-color-scheme: dark)');
+export const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Hour each phase begins. All four sit on the wheel's three-hour marks. */
+const PHASES: readonly [Palette, number][] = [
+  ['morning', 6],
+  ['day', 9],
+  ['evening', 18],
+  ['night', 21],
+];
+
+export const mode = (): Mode => (root.dataset.mode as Mode) || 'adaptive';
+
+const phaseAt = (hour: number) => {
+  let i = 3;
+  PHASES.forEach(([, from], k) => {
+    if (hour >= from) i = k;
+  });
+  return i;
+};
+
+export function palette(m: Mode = mode()): Palette {
+  if (m === 'light') return 'day';
+  if (m === 'dark') return 'night';
+  if (m === 'system') return dark.matches ? 'night' : 'day';
+  return PHASES[phaseAt(new Date().getHours())][0];
 }
 
-function apply(mode: ThemeMode) {
-  if (mode === 'system') {
-    delete document.documentElement.dataset.theme;
-    try {
-      localStorage.removeItem('theme');
-    } catch {
-      /* nothing stored to remove */
-    }
-  } else {
-    document.documentElement.dataset.theme = mode;
-    try {
-      localStorage.setItem('theme', mode);
-    } catch {
-      /* private mode: works for this page view, just not remembered */
-    }
+/** Buttons and the readout in the top bar. */
+export function paint() {
+  for (const b of document.querySelectorAll<HTMLElement>('[data-mode-set]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.modeSet === mode()));
   }
-  document.dispatchEvent(new CustomEvent<ThemeMode>('theme:mode', { detail: mode }));
+  const out = document.querySelector<HTMLElement>('[data-readout]');
+  if (!out) return;
+  const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  const bold = document.createElement('b');
+  const m = mode();
+  if (m === 'adaptive') {
+    const i = phaseAt(new Date().getHours());
+    const [next, hour] = PHASES[(i + 1) % 4];
+    const then = document.createElement('span');
+    then.className = 'then';
+    then.textContent = `, then ${next}`;
+    bold.textContent = cap(PHASES[i][0]);
+    out.replaceChildren(bold, ` until ${String(hour).padStart(2, '0')}:00`, then);
+  } else {
+    bold.textContent = cap(m);
+    out.replaceChildren(bold, m === 'system' ? `, now ${palette() === 'night' ? 'dark' : 'light'}` : ' always');
+  }
 }
 
 /**
- * Change the theme with a cross-fade (DECISIONS.md #51 — "an animation that
- * fades between the two modes").
- *
- * `startViewTransition` snapshots the page and cross-fades the whole thing —
- * the best possible version of this effect. Where it is missing, a temporary
- * class turns on colour transitions for one beat instead; global.css removes
- * it from the cascade under reduced motion, and the class is taken off again
- * so colour changes are never animated during normal use.
+ * Puts the current palette on the page. When the colours really change, `turn`
+ * gives the wheel its turn and returns how long until it locks; the new
+ * colours then spread out from the hub on that beat.
  */
-export function setMode(mode: ThemeMode) {
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => void };
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export function refresh(turn?: () => number) {
+  const next = palette();
+  if (root.dataset.palette === next) return paint();
 
-  if (!reduced && typeof doc.startViewTransition === 'function') {
-    doc.startViewTransition(() => apply(mode));
+  const apply = () => {
+    // Read again: another choice may have been made while the wheel was turning.
+    root.dataset.palette = palette();
+    paint();
+  };
+  const wait = turn ? turn() : 0;
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void) => { finished: Promise<void> };
+  };
+  if (calm.matches || document.hidden || !turn || !doc.startViewTransition) {
+    window.setTimeout(apply, calm.matches ? 0 : wait);
     return;
   }
-
-  document.documentElement.classList.add('theme-fade');
-  apply(mode);
-  window.setTimeout(() => document.documentElement.classList.remove('theme-fade'), 400);
+  window.setTimeout(() => {
+    const hub = document.querySelector('.wheel')!.getBoundingClientRect();
+    root.style.setProperty('--ox', `${hub.x + hub.width / 2}px`);
+    root.style.setProperty('--oy', `${hub.y + hub.height / 2}px`);
+    root.dataset.relight = '';
+    doc.startViewTransition!(apply).finished.finally(() => delete root.dataset.relight);
+  }, Math.max(0, wait - 20));
 }
 
-export const MODES: readonly ThemeMode[] = ['light', 'system', 'dark'];
+export function choose(m: Mode, turn?: () => number) {
+  root.dataset.mode = m;
+  try {
+    if (m === 'adaptive') localStorage.removeItem('theme');
+    else localStorage.setItem('theme', m);
+  } catch {
+    /* private mode: works for this visit, just not remembered */
+  }
+  refresh(turn);
+}
+
+/**
+ * Every third hour the wheel turns one handle, and four of those marks also
+ * change the light. A laptop that slept through a mark catches up on waking.
+ */
+export function schedule(onMark: () => number) {
+  let mark = Math.floor(new Date().getHours() / 3);
+  let timer = 0;
+  const check = () => {
+    const now = new Date();
+    const m = Math.floor(now.getHours() / 3);
+    if (m !== mark && !document.hidden) {
+      mark = m;
+      if (palette() === root.dataset.palette) {
+        onMark();
+        paint();
+      } else refresh(onMark);
+    }
+    const next = new Date(now);
+    next.setHours((m + 1) * 3, 0, 1, 0);
+    window.clearTimeout(timer);
+    timer = window.setTimeout(check, next.getTime() - now.getTime());
+  };
+  check();
+  document.addEventListener('visibilitychange', () => !document.hidden && check());
+  dark.addEventListener('change', () => mode() === 'system' && refresh(onMark));
+}

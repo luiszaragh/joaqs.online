@@ -1,7 +1,11 @@
 name: lambda
 
 # Path-filtered so a site or Terraform change never redeploys the function.
-# DECISIONS.md #21 — three workflows, one least-privilege role each.
+# DECISIONS.md #21: three workflows, one least-privilege role each.
+#
+# TO ROLL BACK: open the last good run of this workflow, choose the "publish"
+# job and re-run that job alone. It uploads the package that run built, for as
+# long as the artifact is kept (30 days). Then revert the commit.
 on:
   push:
     branches: [main]
@@ -19,60 +23,119 @@ concurrency:
 
 permissions: {}
 
-env:
-  AWS_REGION: ap-southeast-1
-  FUNCTION_NAME: joaqs-online-chat
+# Naming bash turns on `pipefail`, which the default shell leaves off.
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  deploy:
-    name: package and publish
-    runs-on: ubuntu-latest
-
+  # -------------------------------------------------------------------------
+  # Runs npm, so it gets no `id-token`: no package can ask AWS for credentials.
+  # -------------------------------------------------------------------------
+  package:
+    name: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
-      # Required to mint the OIDC token that AWS exchanges for credentials.
-      id-token: write
       contents: read
 
     steps:
-      # Every third-party action is pinned to a full commit SHA, not a tag. A
-      # tag is a movable pointer, and this job holds credentials to a live AWS
-      # account.
+      # Every action is pinned to a full commit SHA, not a tag. A tag is a
+      # movable pointer. Dependabot keeps the SHAs current.
       - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      # No cache: it is state shared with other runs, and this package ships.
       - name: Set up Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
-          cache: npm
-          cache-dependency-path: lambda/package-lock.json
+          package-manager-cache: false
 
-      # --omit=dev keeps the package to what actually runs. `npm ci` rather
-      # than `npm install`: it installs exactly what the lock file pins and
-      # fails if the lock disagrees with package.json.
+      # Also in ci.yml, which runs beside this workflow and not before it. Here
+      # they can stop the deploy: a syntax error is a failed build instead of a
+      # 502 in front of a visitor.
+      - name: Syntax and logic tests
+        run: |
+          node --check lambda/index.mjs
+          node scripts/lambda/logic-test.mjs
+
+      # --omit=dev keeps the package to what actually runs. `npm ci` installs
+      # exactly what the lock file pins and fails if it disagrees with
+      # package.json. --ignore-scripts because nothing in the AWS SDK needs one.
       - name: Install production dependencies
         working-directory: lambda
-        run: npm ci --omit=dev
-
-      # Node parses the handler before the runtime will invoke it, so a syntax
-      # error caught here is a failed build instead of a 502 in front of a
-      # recruiter.
-      - name: Syntax check
-        working-directory: lambda
-        run: node --check index.mjs
+        run: npm ci --omit=dev --ignore-scripts
 
       - name: Package
         working-directory: lambda
         run: |
-          zip -qr ../function.zip index.mjs node_modules
-          size=$(stat -c%s ../function.zip)
+          zip -qr "$RUNNER_TEMP/function.zip" index.mjs node_modules
+          size=$(stat -c%s "$RUNNER_TEMP/function.zip")
           echo "package: $((size / 1024)) kB"
           # 50 MB is the hard limit for a direct upload. Well under it today;
           # this fails loudly rather than erroring cryptically in the API call.
-          [ "$size" -lt 50000000 ] || { echo "package too large for direct upload"; exit 1; }
+          [ "$size" -lt 50000000 ] || { echo "::error::package too large for direct upload"; exit 1; }
+
+      # Loads the handler from the zip itself. A file or package left out of the
+      # zip fails here and not on the first visitor.
+      - name: Load the package
+        env:
+          AWS_REGION: ap-southeast-1
+          # The code refuses to load without its settings. Placeholders are enough
+          # here, because loading it calls nothing.
+          STATE_TABLE: placeholder
+          CORPUS_BUCKET: placeholder
+          IP_HASH_SALT: placeholder
+          BEDROCK_MODEL_ID: placeholder
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked"
+          unzip -q "$RUNNER_TEMP/function.zip" -d "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked"
+          node --input-type=module -e '
+            const { handler } = await import("./index.mjs");
+            if (typeof handler !== "function") throw new Error("index.mjs exports no handler");
+            console.log("handler loads");
+          '
+
+      # The exact file the next job deploys, and the rollback copy.
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: function
+          path: ${{ runner.temp }}/function.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  # -------------------------------------------------------------------------
+  # Holds the AWS credentials, so it checks out nothing and runs no package
+  # code: it downloads the finished zip and uploads it.
+  # -------------------------------------------------------------------------
+  publish:
+    name: publish
+    needs: package
+    # AWS refuses every other branch too. This says so before trying.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # Required to mint the OIDC token that AWS exchanges for credentials.
+      id-token: write
+    env:
+      AWS_REGION: ap-southeast-1
+      FUNCTION_NAME: joaqs-online-chat
+
+    steps:
+      # Fails if the download does not match the digest recorded at upload.
+      - name: Fetch the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: function
 
       - name: Assume the deploy role
-        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::377510222046:role/joaqs-online-lambda-deploy
           role-session-name: lambda-deploy-${{ github.run_id }}
@@ -80,10 +143,13 @@ jobs:
 
       - name: Update the function code
         run: |
-          aws lambda update-function-code \
+          live=$(aws lambda update-function-code \
             --function-name "$FUNCTION_NAME" \
             --zip-file fileb://function.zip \
-            --query 'LastModified' --output text
+            --query 'CodeSha256' --output text)
+          # AWS reports the hash of what it stored. It has to be this file.
+          built=$(openssl dgst -sha256 -binary function.zip | base64)
+          [ "$live" = "$built" ] || { echo "::error::AWS stored $live, this run built $built"; exit 1; }
           # The update is asynchronous: the API returns before the new code is
           # live. Publishing over a still-updating function fails, and so does
           # smoke-testing one.
@@ -94,45 +160,39 @@ jobs:
       # browser uses: the behaviour, the OAC signature, the function, the
       # corpus fetch and the model call.
       #
-      # It retries for three minutes rather than failing on the first attempt.
+      # It retries for about three minutes rather than failing on the first attempt.
       # A push touching both `lambda/**` and `site/**` starts this workflow and
-      # `site.yml` at the same time, and they run in parallel. The corpus this
-      # test proves is loaded is published by THAT workflow — so on such a push
-      # (every first deploy, and any change to the site data) the assistant
-      # legitimately answers without a corpus for a minute or two while the
-      # other job builds and syncs. Failing immediately would make a red build
-      # the normal outcome of a correct deploy.
+      # `site.yml` at the same time, and the corpus this test proves is loaded is
+      # published by THAT workflow. On such a push the assistant legitimately
+      # answers without a corpus for a minute or two. Failing immediately would
+      # make a red build the normal outcome of a correct deploy.
+      # Every attempt asks a slightly different question. The function stores
+      # answers and returns them for the same words (DECISIONS.md #50), so a fixed
+      # question could pass on an answer the previous version wrote. Eight
+      # attempts stay under the function's own limit of ten questions an hour.
       - name: Smoke test through CloudFront
         run: |
-          question='{"messages":[{"role":"user","content":"What certifications does Luis hold?"}]}'
           # The /api/* origin is a Lambda function URL behind Origin Access
           # Control, so CloudFront signs the origin request with SigV4 and
           # Lambda refuses unsigned payloads: without the body hash every POST
           # is rejected 403 before the handler runs. The browser computes the
-          # same header in ChatDialog.astro. A smoke test that omitted it would
-          # fail on a perfectly good deploy.
-          hash=$(printf '%s' "$question" | sha256sum | cut -d' ' -f1)
-          deadline=$(( SECONDS + 180 ))
-          attempt=0
-          while :; do
-            attempt=$(( attempt + 1 ))
+          # same header in ChatDialog.astro.
+          for attempt in 1 2 3 4 5 6 7 8; do
+            question=$(printf '{"messages":[{"role":"user","content":"What certifications does Luis hold? List the exam codes. Deploy check %s-%s."}]}' "$GITHUB_RUN_ID" "$attempt")
+            hash=$(printf '%s' "$question" | sha256sum | cut -d' ' -f1)
             body=$(curl -sS -X POST https://joaqs.online/api/chat \
               -H 'content-type: application/json' \
               -H "x-amz-content-sha256: $hash" \
               -d "$question" --max-time 45 || true)
             # A reply naming a credential proves the whole path at once:
             # behaviour, OAC signature, function, corpus fetch and model call.
-            if printf '%s' "$body" | grep -qE 'DOP-C02|SAA-C03|SOA-C03'; then
+            if printf '%s' "$body" | grep -E 'DOP-C02|SAA-C03|SOA-C03' > /dev/null; then
               echo "attempt $attempt: grounded answer received"
               printf '%s\n' "$body"
               exit 0
             fi
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "no grounded answer after $attempt attempts over 3 minutes:"
-              printf '%s\n' "$body"
-              echo "the assistant is answering without the corpus - failing the deploy"
-              exit 1
-            fi
-            echo "attempt $attempt: not grounded yet, retrying in 15s"
-            sleep 15
+            printf 'attempt %s: not grounded yet: %s\n' "$attempt" "$body"
+            [ "$attempt" = 8 ] || sleep 20
           done
+          echo "::error::the assistant is answering without the corpus, or not at all"
+          exit 1

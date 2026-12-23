@@ -44,6 +44,60 @@ data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
   name = "Managed-AllViewerExceptHostHeader"
 }
 
+locals {
+  # Two policies are in force on every page: this header, and a <meta> tag that
+  # the site build writes with the SHA-256 of each inline script. A browser
+  # enforces both, so something runs only if BOTH allow it.
+  #
+  # That is why script-src is spelled out here with 'unsafe-inline':
+  #   - Leaving it out does not hand scripts over to the meta tag. default-src
+  #     would then govern them, and `default-src 'self'` blocks the inline
+  #     script in BaseLayout.astro whatever the meta tag says.
+  #   - A hash here would have to change in the same deploy as the page, across
+  #     two pipelines. The meta tag travels with the page it describes.
+  # So the header stops scripts from other origins and on*="" attributes, and
+  # the meta tag is what stops an injected <script>. Do not add a hash or a
+  # nonce to this line: browsers then ignore 'unsafe-inline'.
+  #
+  # style-src needs 'unsafe-inline' for the style attributes the pages use.
+  # frame-ancestors only works in a header; a meta tag ignores it.
+  content_security_policy = join("; ", [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "script-src-attr 'none'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "media-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ])
+
+  # Device features this site never uses, off for the page and for anything it
+  # might ever embed. Autoplay and clipboard-write are not listed because the
+  # site uses both (sound, and the copy buttons).
+  permissions_policy = join(", ", [
+    for feature in [
+      "accelerometer",
+      "bluetooth",
+      "camera",
+      "display-capture",
+      "geolocation",
+      "gyroscope",
+      "hid",
+      "magnetometer",
+      "microphone",
+      "midi",
+      "payment",
+      "serial",
+      "usb",
+    ] : "${feature}=()"
+  ])
+}
+
 resource "aws_cloudfront_response_headers_policy" "security" {
   # checkov:skip=CKV_AWS_259:HSTS is configured below with a one-year max-age
   # and includeSubDomains. The check fails only because `preload` is false, and
@@ -78,25 +132,39 @@ resource "aws_cloudfront_response_headers_policy" "security" {
       referrer_policy = "strict-origin-when-cross-origin"
       override        = true
     }
+
+    content_security_policy {
+      content_security_policy = local.content_security_policy
+      override                = true
+    }
   }
 
-  # No Content-Security-Policy yet. The theme script in BaseLayout.astro is
-  # inline and blocking on purpose (it prevents a flash of the wrong palette),
-  # so a `default-src 'self'` policy would break the page today. M3 hashes that
-  # script and the CSP lands with it.
+  custom_headers_config {
+    items {
+      header   = "Permissions-Policy"
+      value    = local.permissions_policy
+      override = true
+    }
+
+    # A page that opens this site in a new window gets no handle on it.
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      value    = "same-origin"
+      override = true
+    }
+  }
 }
 
 resource "aws_cloudfront_distribution" "this" {
-  # checkov:skip=CKV_AWS_86:Standard access logging to S3 with a 90-day
-  # lifecycle, queried with Athena, is M6 (DECISIONS.md #22). Deferred on
-  # purpose: storing logs before anything reads them is cost without signal.
+  # checkov:skip=CKV_AWS_86:Access logging is on, through standard logging v2 in
+  # modules/observability/logs.tf (DECISIONS.md #62). The check only knows the
+  # legacy logging_config block, which would need ACLs on the log bucket.
   # checkov:skip=CKV_AWS_310:Origin failover needs a second origin. There is
   # one bucket, holding files rebuilt from git by a pipeline run. A standby
   # origin would be a second thing to keep in sync in exchange for protection
   # against an S3 regional outage that would also take down the deploy path.
   # checkov:skip=CKV_AWS_374:Geo restriction is the opposite of the goal. This
-  # is a job-seeking portfolio; a recruiter in any country must be able to
-  # reach it.
+  # is a portfolio; a reader in any country must be able to reach it.
   # checkov:skip=CKV_AWS_68:WAF is a recorded deferral (DECISIONS.md #11). The
   # architecture routes the future chatbot through this same distribution
   # precisely so a WAF can be added later without moving anything. A WAF in
@@ -160,9 +228,9 @@ resource "aws_cloudfront_distribution" "this" {
       path_pattern           = "/api/*"
       target_origin_id       = local.chatbot_origin_id
       viewer_protocol_policy = "https-only"
-      # POST carries the message; HEAD and GET are here because CloudFront
-      # requires them alongside POST, not because the endpoint answers them —
-      # the handler returns 405 for anything but POST.
+      # The API needs GET (the view counter) and POST (the chat). CloudFront
+      # offers methods in three fixed sets and only the full one has POST, so
+      # the handler is what answers 405 to the rest.
       allowed_methods = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
       cached_methods  = ["GET", "HEAD"]
       compress        = true
@@ -195,8 +263,11 @@ resource "aws_cloudfront_distribution" "this" {
   }
 
   viewer_certificate {
-    acm_certificate_arn      = aws_acm_certificate_validation.this.certificate_arn
-    ssl_support_method       = "sni-only"
+    acm_certificate_arn = aws_acm_certificate_validation.this.certificate_arn
+    ssl_support_method  = "sni-only"
+    # Still the right policy in 2026. TLSv1.2_2025 only removes ChaCha20, which
+    # is sound and quicker on phones without AES hardware; TLSv1.3_2025 would
+    # turn away any client that stops at 1.2.
     minimum_protocol_version = "TLSv1.2_2021"
   }
 
@@ -205,10 +276,6 @@ resource "aws_cloudfront_distribution" "this" {
       restriction_type = "none"
     }
   }
-
-  # Standard access logs to S3, 90-day lifecycle, queried with Athena on demand
-  # (DECISIONS.md #22) land in M6 alongside the blog. Adding the log bucket now
-  # would mean paying for storage of logs nobody is reading yet.
 
   tags = merge(var.tags, { Name = "${var.project}-cdn" })
 }

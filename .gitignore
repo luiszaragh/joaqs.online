@@ -67,7 +67,7 @@ scripts/capstone/source/
 !site/public/resume.pdf
 
 # Raw planning transcripts. These are unedited conversations containing personal
-# details (phone number, home address). One was committed in 0314ec4, reached
+# details (phone number, home address). One was committed once, reached
 # GitHub, and had to be scrubbed from history — the exact thing the Gitleaks
 # rule in DECISIONS.md #37 exists to prevent. DECISIONS.md is the curated,
 # publishable record; the transcripts stay local.
@@ -105,3 +105,12 @@ site/public/corpus.json
 # Terraform builds this placeholder zip to create the chat function with; the
 # real code is deployed by lambda.yml. Regenerated on every plan.
 infra/modules/chatbot/build/
+
+# ---------------------------------------------------------------------------
+# DECISIONS.md #65. The background music and the voice clip used on the local
+# copy are taken from an anime. They belong to their makers and must never enter
+# this public repository or the deployed site. The build detects whether they
+# are there and leaves music out when they are not. Files Luis owns can go at
+# site/public/audio/music.mp3 and site/public/audio/opening.mp3 instead.
+# ---------------------------------------------------------------------------
+site/public/audio/local/

@@ -3,10 +3,13 @@
 # workflow, so a compromised workflow reaches only what that workflow needs.
 #
 # This one updates the code of exactly one function. It cannot create a
-# function, change its execution role, read its environment variables, or touch
-# anything else in the account. In particular it cannot read the API key
-# parameter: the running function does that with its own execution role, and
-# the deploy pipeline never needs the value.
+# function, change its configuration or its execution role, or touch anything
+# else in the account.
+#
+# It CAN read the function's environment variables, the IP salt included:
+# UpdateFunctionCode and GetFunction both return them, and the deploy needs
+# both. Whoever may replace the code could read them anyway. There is no API key
+# to find there (DECISIONS.md #49).
 # ---------------------------------------------------------------------------
 
 data "aws_iam_policy_document" "lambda_deploy_assume" {
@@ -45,31 +48,18 @@ data "aws_iam_policy_document" "lambda_deploy" {
   # UpdateFunctionConfiguration (which could repoint environment variables at
   # an attacker's bucket) and PassRole (which could attach a different
   # execution role). Terraform owns configuration; this owns code.
+  #
+  # GetFunction is what `aws lambda wait function-updated-v2` polls. The smoke
+  # test after it goes through CloudFront and needs no permission at all.
   statement {
-    sid    = "UpdateChatFunctionCode"
-    effect = "Allow"
-    actions = [
-      "lambda:UpdateFunctionCode",
-      "lambda:GetFunction",
-      "lambda:GetFunctionConfiguration",
-      "lambda:PublishVersion",
-    ]
-    resources = [var.chat_function_arn]
-  }
-
-  # Waiting for the update to finish before the smoke test runs.
-  statement {
-    sid       = "ReadFunctionState"
+    sid       = "UpdateChatFunctionCode"
     effect    = "Allow"
-    actions   = ["lambda:ListFunctions"]
-    resources = ["*"]
+    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction"]
+    resources = [var.chat_function_arn]
   }
 }
 
 resource "aws_iam_role_policy" "lambda_deploy" {
-  # checkov:skip=CKV_AWS_355:The one "*" is lambda:ListFunctions, an
-  # account-level read that takes no resource ARN. Every write action in this
-  # document is bound to the single chat function.
   name   = "${var.project}-lambda-deploy"
   role   = aws_iam_role.lambda_deploy.id
   policy = data.aws_iam_policy_document.lambda_deploy.json

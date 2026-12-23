@@ -1,0 +1,264 @@
+/* Long reading: the projects, the blog, the 404. Imported by DocumentLayout.
+ *
+ * Every reading page is <main class="page prose"> with one <header
+ * class="page-head"> followed by plain <section>s. Elements are styled inside
+ * .page, so a page only writes its own CSS for something no other page has.
+ *
+ * The wheel stands on the right from 1024px up, so text keeps to --col there.
+ * Below that the wheel is gone on reading pages and text may use the width. */
+
+html[data-page='reading'] {
+  /* A focused link never ends up under the top bar or the section list. */
+  scroll-padding-block: calc(var(--bar-h) + 16px) calc(var(--nav-h) + 16px);
+}
+
+.page {
+  width: min(720px, 100% - 2 * var(--gutter));
+  margin-left: var(--gutter);
+  padding-block: calc(var(--bar-h) + 56px) calc(var(--nav-h) + 96px);
+}
+
+@media (min-width: 1024px) {
+  .page {
+    width: var(--col);
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding-block: calc(var(--bar-h) + 24px) calc(var(--nav-h) + 72px);
+  }
+}
+
+/* ---- the head ------------------------------------------------------------ */
+
+.page h1 {
+  /* Hugs its text, so the title that travels here from a list scales evenly. */
+  width: fit-content;
+  max-width: 100%;
+}
+
+.page .back {
+  /* 44px tall to a thumb; --cut-y lifts the stroke back up under the words. */
+  display: inline-block;
+  margin-block: -10px var(--space-xs);
+  padding-block: 10px;
+  --cut-y: 8px;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+
+.page .summary {
+  margin-top: var(--space-sm);
+  font-size: var(--text-lg);
+  line-height: 1.45;
+}
+
+.page .facts {
+  margin-top: var(--space-sm);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+
+.page .facts + .facts {
+  margin-top: var(--space-2xs);
+}
+
+/* ---- running text -------------------------------------------------------- */
+
+.page :is(p, li, dd, figcaption) {
+  max-width: var(--measure);
+}
+
+.page section {
+  margin-top: var(--space-xl);
+}
+
+.page section > * + * {
+  margin-top: var(--space-sm);
+}
+
+.page h2 {
+  font-size: var(--text-2xl);
+}
+
+.page h3 {
+  font-size: var(--text-xl);
+}
+
+.page section > h2 + * {
+  margin-top: var(--space-md);
+}
+
+.page section > h3 {
+  margin-top: var(--space-lg);
+}
+
+.page :is(strong, b) {
+  font-weight: var(--weight-semibold);
+}
+
+.page .muted {
+  color: var(--color-ink-2);
+}
+
+.page a {
+  overflow-wrap: anywhere;
+}
+
+.page section > ul {
+  display: grid;
+  gap: var(--space-xs);
+  padding-left: 1.15em;
+}
+
+.page section > ul ::marker {
+  color: var(--color-ink-2);
+}
+
+/* A term and what it means: decisions, faults, trade-offs. */
+.page .terms {
+  display: grid;
+  gap: var(--space-md);
+  margin-block: var(--space-md);
+}
+
+.page .terms dt {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-stretch: 75%;
+  line-height: var(--leading-snug);
+}
+
+.page .terms dd {
+  margin-top: var(--space-3xs);
+}
+
+/* ---- things that may be wider than the column ---------------------------- */
+
+/* Scrolls sideways inside itself, never the page. Give it tabindex="0",
+   role="group" and an aria-label so a keyboard can reach and scroll it. */
+.page .scroll {
+  overflow-x: auto;
+  padding-bottom: var(--space-2xs); /* a phone draws its scrollbar over the last line */
+}
+
+.page section > :is(figure, .scroll, pre) {
+  margin-block: var(--space-lg);
+}
+
+.page table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.page caption {
+  padding-bottom: var(--space-2xs);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.page :is(th, td) {
+  padding: var(--space-xs) var(--space-md) var(--space-xs) 0;
+  border-top: var(--rule-hairline) solid var(--color-rule);
+  vertical-align: top;
+}
+
+.page :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.page th {
+  font-weight: var(--weight-semibold);
+}
+
+.page pre {
+  overflow-x: auto;
+  padding: var(--space-md);
+  background: var(--color-paper-2);
+  font-size: var(--text-xs);
+}
+
+.page figure img {
+  width: 100%;
+}
+
+.page figcaption {
+  margin-top: var(--space-xs);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+
+/* A line drawing saved on a white sheet. Blending drops the white, so the
+   lines stand on the page itself; in the dark palettes the sheet is inverted
+   first. The box paints its own paper because blending stops at the nearest
+   stacking context. */
+.page .drawing {
+  isolation: isolate;
+  background: var(--color-paper);
+}
+
+.page .drawing img {
+  min-width: 620px;
+  mix-blend-mode: multiply;
+}
+
+:root:is([data-palette='night'], [data-palette='evening']) .page .drawing img {
+  filter: invert(1) hue-rotate(180deg) brightness(1.6);
+  mix-blend-mode: screen;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-palette]) .page .drawing img {
+    filter: invert(1) hue-rotate(180deg) brightness(1.6);
+    mix-blend-mode: screen;
+  }
+}
+
+/* ---- where to go next ---------------------------------------------------- */
+
+.page .next {
+  margin-top: var(--space-xl);
+  padding-top: var(--space-md);
+  border-top: var(--rule-hairline) solid var(--color-rule);
+}
+
+.page .next h2 {
+  color: var(--color-ink-2);
+  font-size: var(--text-lg);
+}
+
+.page .next ul {
+  margin-top: var(--space-2xs);
+  padding: 0;
+  list-style: none;
+}
+
+.page .next a {
+  display: inline-block;
+  padding-block: var(--space-2xs);
+  --cut-y: 5px;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  font-stretch: 75%;
+  line-height: var(--leading-snug);
+}
+
+/* ---- arriving ------------------------------------------------------------ */
+
+/* The title travels into the head first; everything else follows once it has
+   passed, so no two lines of text cross. The keyframe only has a start, so
+   without animation the text is simply there. */
+.page-head > :not(h1),
+.page > :not(.page-head) {
+  animation: page-enter 300ms var(--ease-out) 180ms backwards;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}

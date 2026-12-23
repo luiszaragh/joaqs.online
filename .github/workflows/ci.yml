@@ -6,6 +6,9 @@ name: ci
 # The reason it exists at all: the Gitleaks rule was written in M0 and caught
 # nothing for three days, because nothing ran it. A rule that depends on
 # somebody remembering is a description of a gate, not a gate.
+#
+# `pull_request`, never `pull_request_target`: a pull request from a fork runs
+# with a read-only token and no secrets, so its code can be built safely.
 on:
   pull_request:
   push:
@@ -18,8 +21,20 @@ concurrency:
 
 permissions: {}
 
+# Naming bash turns on `pipefail`. The default shell has it off, and then a
+# failure on the left of a pipe is reported as success.
+defaults:
+  run:
+    shell: bash
+
+# Each tool is one pinned release, and the download is refused unless its
+# SHA-256 matches. Change a version and its checksum together; the checksum is on
+# the tool's GitHub release page.
 env:
   GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  LYCHEE_VERSION: 0.24.2
+  LYCHEE_SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
 
 jobs:
   # -------------------------------------------------------------------------
@@ -28,37 +43,62 @@ jobs:
   # -------------------------------------------------------------------------
   secrets:
     name: gitleaks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Gitleaks scans history, not just the working tree. A shallow clone
-          # would silently scan one commit and report success — the failure
-          # mode that let a phone number reach this repo in the first place.
+          # would silently scan one commit and report success, which is how a
+          # phone number reached this repo in the first place.
           fetch-depth: 0
+          persist-credentials: false
 
       # Installed from a pinned release rather than through the Gitleaks
-      # action: one less third-party action with a token in this repository,
-      # and the version is visible here rather than behind a tag.
+      # action: one less third-party action with a token in this repository.
       - name: install gitleaks
         run: |
-          curl -sSfL -o gitleaks.tar.gz \
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          tar -xzf gitleaks.tar.gz gitleaks
-          ./gitleaks version
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
 
       - name: scan
         run: |
           # --redact prints the location of a finding without printing the
           # secret, so a failing run does not become a second leak in the logs.
-          ./gitleaks detect \
+          "$RUNNER_TEMP/gitleaks" git \
             --config .gitleaks.toml \
             --redact \
             --verbose \
             --no-banner
+
+      # .gitignore only stops an accident: `git add -f` walks past it. This lists
+      # every tracked file that .gitignore forbids, so its rules hold for the
+      # source photographs, transcripts, PDFs, .env files, Terraform state and
+      # the generated corpus.json (a committed copy would go stale).
+      - name: no ignored file is tracked
+        run: |
+          # audio/local is named on its own so that editing .gitignore cannot let
+          # it in. It is music Luis does not own (DECISIONS.md #65).
+          tracked=$(
+            git ls-files --cached --ignored --exclude-standard
+            git ls-files -- site/public/audio/local
+          )
+          if [ -n "$tracked" ]; then
+            echo "::error::tracked files that must never be in this repository:"
+            printf '%s\n' "$tracked"
+            exit 1
+          fi
+          echo "none tracked"
+
+      # A phone photo carries the place it was taken. DECISIONS.md #41(b).
+      - name: no photo metadata
+        run: node scripts/metadata/check.mjs site/public site/src
 
       # PDFs are a blind spot: Gitleaks matches raw bytes and PDF text lives in
       # compressed streams, so the phone-number rule cannot see inside one.
@@ -68,16 +108,19 @@ jobs:
       - name: scan the résumé PDF's text layer
         run: |
           if [ ! -f site/public/resume.pdf ]; then
-            echo "no résumé committed yet — nothing to check"
+            echo "no résumé committed, nothing to check"
             exit 0
           fi
-          pip install --quiet pypdf
-          python - <<'PY'
+          pip install --quiet --require-hashes --only-binary :all: -r .github/requirements/requirements-pypdf.txt
+          python3 - <<'PY'
           import re, sys
           from pypdf import PdfReader
 
           reader = PdfReader("site/public/resume.pdf")
           text = "\n".join((page.extract_text() or "") for page in reader.pages)
+          if not text.strip():
+              print("FAIL: no text could be read, so this check would prove nothing.")
+              sys.exit(1)
           text += "\n" + "\n".join(str(v) for v in (reader.metadata or {}).values())
 
           pattern = re.compile(r"(?:\+?63[\s.\-()]{0,3}|\b0)9\d{2}[\s.\-()]{0,2}\d{3}[\s.\-]?\d{4}\b")
@@ -85,7 +128,7 @@ jobs:
               print("FAIL: a phone number is present in the published résumé's text layer.")
               print("The web variant must have it removed, not merely covered over.")
               sys.exit(1)
-          print(f"ok — {len(reader.pages)} page(s), no phone number in text or metadata")
+          print(f"ok: {len(reader.pages)} page(s), no phone number in text or metadata")
           PY
 
   # -------------------------------------------------------------------------
@@ -93,127 +136,136 @@ jobs:
   # -------------------------------------------------------------------------
   site:
     name: build and link check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      # The npm cache is used here and in no job that deploys. A cache is shared
+      # state, and a job that ships to production should not trust any.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           cache: npm
           cache-dependency-path: site/package-lock.json
 
+      # --ignore-scripts: an install script is the usual way a hijacked package
+      # runs code. Astro, sharp and esbuild ship ready-made binaries and need none.
+      # It must not be set for `npm run build`, which would then skip `prebuild`
+      # and publish a stale or missing corpus.json.
       - name: build
         working-directory: site
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run build
+          test -f dist/corpus.json || { echo "::error::prebuild did not generate corpus.json"; exit 1; }
+
+      # ADVISORY, and shown as a warning on the run. These packages only build
+      # static files; none of them reaches a visitor. Blocking would turn an
+      # unrelated pull request red on the day somebody publishes an advisory.
+      # The Lambda's audit below does block, because its packages face the public.
+      - name: audit (advisory)
+        working-directory: site
+        run: |
+          npm audit --omit=dev --audit-level=high ||
+            echo "::warning title=npm audit (site)::High or critical advisories in the build tools, see this step's log."
 
       # Internal links first, because lychee cannot check them. Given
       # --root-dir it resolves `/#about` to the site/dist DIRECTORY and looks
       # for an anchor inside it, which no directory has. This resolves `/` to
       # index.html the way a static host does, then verifies every fragment
-      # exists — so a renamed section id fails the build instead of silently
+      # exists, so a renamed section id fails the build instead of silently
       # scrolling nowhere.
       - name: internal links
         run: node scripts/links/check.mjs site/dist
 
-      # DECISIONS.md #25 — the domain lives in astro.config.mjs and in Terraform,
-      # and nowhere else. lychee.toml cannot compute, so the origin is read out
-      # of the config here rather than written into that file as a third copy
-      # that would rot silently the day the domain changes.
-      - name: resolve the site's own origin
+      # Run directly rather than through lychee-action, which downloads the same
+      # binary without checking it.
+      - name: install lychee
         run: |
-          # String.fromCharCode(92) is a backslash. Written that way on purpose:
-          # a literal one has to survive YAML, then bash, then the JavaScript
-          # parser, and it does not — the dot came out unescaped, which would
-          # quietly turn the exclusion into a wildcard.
-          node -e 'import("./site/astro.config.mjs").then(m => { const o = new URL(m.default.site).origin; const esc = o.split(".").join(String.fromCharCode(92) + "."); process.stdout.write("SITE_ORIGIN_RE=^" + esc + "\n"); })' >> "$GITHUB_ENV"
-          echo "excluding: $(tail -1 "$GITHUB_ENV")"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/lychee.tar.gz" \
+            "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/lychee-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${LYCHEE_SHA256}  $RUNNER_TEMP/lychee.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/lychee"
+          tar -xzf "$RUNNER_TEMP/lychee.tar.gz" -C "$RUNNER_TEMP/lychee"
+          # The archive has held the binary at its root and in a folder.
+          find "$RUNNER_TEMP/lychee" -type f -name lychee -exec install -m 755 {} "$RUNNER_TEMP/lychee-bin" \;
+          "$RUNNER_TEMP/lychee-bin" --version
 
       # Checks the built HTML, not the source, so a link that only breaks after
       # rendering is still caught. External URLs and the markdown docs.
+      #
+      # Settings live in lychee.toml. The EXCLUSIONS are here, because one of
+      # them has to be computed and a list split across two files where either
+      # half might silently win is worse than a list in one place.
+      #
+      # --root-dir must be an ABSOLUTE path and so cannot be committed to a
+      # config file. It tells lychee what `/` means when it reads a built page
+      # from disk. Without it every root-relative link is unresolvable.
+      #
+      # The three exclusions, in order:
+      #
+      # 1. The site's own origin. Every page carries a canonical URL pointing at
+      #    itself, which lychee resolves against the CURRENTLY DEPLOYED site, so
+      #    any page that is new in this build fails until the build ships.
+      #    Same-site URLs are checked by scripts/links/check.mjs in the step
+      #    above. The domain is read from astro.config.mjs because DECISIONS.md
+      #    #25 allows it two homes, that file and Terraform.
+      # 2. LinkedIn answers automated requests with HTTP 999, a status code it
+      #    invented, whether or not the profile exists.
+      # 3. The site root with a fragment, /#about and friends. With --root-dir,
+      #    lychee resolves `/` to the site/dist DIRECTORY, which has no anchors.
+      #    Also handed off to check.mjs.
       - name: link check
-        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
-        with:
-          # Settings live in lychee.toml. The EXCLUSIONS are here, because one
-          # of them has to be computed and a list split across two files where
-          # either half might silently win is worse than a list in one place.
-          #
-          # --root-dir must be an ABSOLUTE path and so cannot be committed to a
-          # config file. It tells lychee what `/` means when it reads a built
-          # page from disk. Without it every root-relative link is reported
-          # unresolvable — the sidebar's /#about links, the hashed CSS, the
-          # fonts, the resume — 71 errors on a site where every file exists.
-          #
-          # The three exclusions, in order:
-          #
-          # 1. The site's own origin. Every page carries a canonical URL
-          #    pointing at itself, which lychee resolves over the network
-          #    against the CURRENTLY DEPLOYED site — so any page that is new in
-          #    this build 404s until the build ships. It failed the gate on
-          #    every new page ever added while saying nothing about whether a
-          #    link was correct. Same-site URLs, absolute and root-relative
-          #    alike, are checked against site/dist by scripts/links/check.mjs
-          #    in the step above. A handoff, not a suppression.
-          # 2. LinkedIn answers automated requests with HTTP 999, a status code
-          #    it invented, whether or not the profile exists. Nothing to
-          #    verify; checked by hand when it changes, which is roughly never.
-          # 3. The site root with a fragment — /#about and friends. With
-          #    --root-dir, lychee resolves `/` to the site/dist DIRECTORY and
-          #    looks for an anchor inside it; a directory has none, so all nine
-          #    report a missing fragment. --fallback-extensions cannot fix it,
-          #    as it only applies to paths that do not exist. Also handed off to
-          #    check.mjs, which resolves `/` to index.html the way a host does.
-          args: >-
-            --config lychee.toml
-            --root-dir "${{ github.workspace }}/site/dist"
-            --exclude "${{ env.SITE_ORIGIN_RE }}"
-            --exclude "^https://(www\.)?linkedin\.com/"
-            --exclude "^file://.*/site/dist#"
-            'site/dist/**/*.html'
-            'README.md'
-            'DECISIONS.md'
-            'PLAN.md'
-            'docs/**/*.md'
-          fail: true
+        env:
+          # github.com rate-limits anonymous requests. Read-only, see above.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          origin=$(node -e 'import("./site/astro.config.mjs").then((m) => console.log(new URL(m.default.site).origin))')
+          # An empty value would exclude every link and pass without checking any.
+          [ -n "$origin" ] || { echo "::error::no site origin in astro.config.mjs"; exit 1; }
+          "$RUNNER_TEMP/lychee-bin" \
+            --config lychee.toml \
+            --root-dir "$PWD/site/dist" \
+            --exclude "^${origin//./[.]}" \
+            --exclude '^https://(www[.])?linkedin[.]com/' \
+            --exclude '^file://.*/site/dist#' \
+            'site/dist/**/*.html' README.md DECISIONS.md PLAN.md 'docs/**/*.md'
 
   # -------------------------------------------------------------------------
-  # ADVISORY (DECISIONS.md #21). Reported, never blocking. A performance budget
-  # that fails a deploy on a third-party timing blip trains you to ignore it.
+  # MANDATORY. Address parsing, reply signing and the prune limit have each had
+  # a bug that reads as correct. DECISIONS.md #63.
   # -------------------------------------------------------------------------
-  lighthouse:
-    name: lighthouse (advisory)
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    continue-on-error: true
+  lambda:
+    name: lambda tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
+          package-manager-cache: false
 
-      # Run against the live site rather than a local preview: the numbers that
-      # matter include CloudFront, compression and the real TLS handshake, none
-      # of which a localhost run exercises.
-      - name: audit
+      # Neither needs node_modules or credentials.
+      - name: syntax and logic
         run: |
-          npx --yes lighthouse@12 https://joaqs.online/ \
-            --quiet \
-            --chrome-flags="--headless=new --no-sandbox" \
-            --only-categories=performance,accessibility,best-practices,seo \
-            --output=json --output-path=./lh.json || true
+          node --check lambda/index.mjs
+          node scripts/lambda/logic-test.mjs
 
-          node -e '
-            const r = require("./lh.json");
-            const rows = Object.values(r.categories)
-              .map(c => `${c.title.padEnd(16)} ${Math.round(c.score * 100)}`);
-            console.log(rows.join("\n"));
-          '
+      # Reads the lock file, so nothing is installed. BLOCKING: these packages
+      # run in production and handle requests from anyone.
+      - name: audit
+        working-directory: lambda
+        run: npm audit --omit=dev --audit-level=high

@@ -157,6 +157,25 @@ data "aws_iam_policy_document" "logs_bucket" {
       values   = [data.aws_caller_identity.current.account_id]
     }
   }
+
+  # Same rule as the site bucket, on the one that holds visitor IP addresses.
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.logs.arn, "${aws_s3_bucket.logs.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "logs" {

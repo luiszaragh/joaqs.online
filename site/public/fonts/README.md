@@ -1,23 +1,29 @@
 # Fonts
 
-Both faces are licensed under the SIL Open Font License 1.1, which permits
+The face here is licensed under the SIL Open Font License 1.1, which permits
 redistribution and self-hosting. This file carries the required attribution.
 
 | File | Face | Source |
 |---|---|---|
-| `source-serif-4-latin-var.woff2` | Source Serif 4, variable, weight 400–600, Latin subset | [github.com/adobe-fonts/source-serif](https://github.com/adobe-fonts/source-serif) |
 | `ibm-plex-mono-400-latin.woff2` | IBM Plex Mono, regular, Latin subset | [github.com/IBM/plex](https://github.com/IBM/plex) |
-
-**Source Serif 4** — Copyright 2014–2023 Adobe (https://adobe.com/), with
-Reserved Font Name 'Source'. Licensed under SIL OFL 1.1.
 
 **IBM Plex Mono** — Copyright 2017 IBM Corp. Licensed under SIL OFL 1.1.
 
 Full licence text: <https://openfontlicense.org/>
 
-Both were taken from the Google Fonts CDN as the Latin subset only, then
-committed here so the site serves them from its own origin (DECISIONS.md #30).
+It was taken from the Google Fonts CDN as the Latin subset only, then
+committed here so the site serves it from its own origin (DECISIONS.md #30).
 Nothing was modified.
+
+IBM Plex Mono is used for code only.
+
+## Changes
+
+- **Source Serif 4 was removed** with the redesign (DECISIONS.md #65): no page
+  uses a serif any more, so the file was dead weight.
+- **Barlow is planned and not yet added.** It is the design's face. Until its
+  woff2 files are added here and declared in `src/styles/fonts.css`, the site
+  falls back to the system condensed faces listed in `--font-body`.
 
 ## Why the subset matters
 

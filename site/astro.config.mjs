@@ -1,5 +1,7 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
+import csp from './integrations/csp.mjs';
+import devChat from './integrations/dev-chat.mjs';
 
 /**
  * DECISIONS.md #25 — the domain lives in exactly TWO places in this repo:
@@ -20,6 +22,13 @@ export default defineConfig({
   // See infra/README.md (M1). Changing this to 'file' without also changing
   // that function will 404 every page but the root.
   build: { format: 'directory' },
+
+  // Astro 7 drops the space between two inline elements on separate lines.
+  // The pages were written with that space, so keep the old rule.
+  compressHTML: true,
+
+  integrations: [csp(), devChat()],
+  devToolbar: { enabled: false },
 
   // Hashed asset filenames are what make "invalidate HTML only" safe in
   // site.yml (DECISIONS.md #21 / PLAN.md pipeline table).

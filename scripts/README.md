@@ -1,6 +1,10 @@
 # scripts
 
-Local-only tooling. Nothing here runs in CI except the corpus builder.
+| Folder | Runs |
+|---|---|
+| `corpus/` | on every site build |
+| `links/`, `lambda/`, `metadata/` | in `ci.yml`, blocking |
+| `portrait/`, `capstone/`, `og/` | by hand, on a laptop |
 
 ## `portrait/` — the graduation photograph and its ASCII variant
 
@@ -44,15 +48,37 @@ boundary is enforced rather than assumed.
 
 `photos/original/` is gitignored. Every phone photo carries GPS coordinates and
 a timestamp; publishing one geotags a real client's server room to the metre.
-EXIF stripping is a **CI gate**, not a manual step — manual steps get forgotten.
+That they are stripped is a **CI gate** (`metadata/` below), because manual
+steps get forgotten.
 Each image is also reviewed by hand for device labels, monitors, hostnames,
 badges and faces. DECISIONS.md #41(b).
+
+## `metadata/`: the image metadata check (CI gate)
+
+Fails if a PNG, JPEG or WebP carries EXIF, XMP, IPTC or a text comment, or if it
+cannot be read. The AWS badges are allowed their signed credential, which is how
+anyone can verify them. Blocking, in `ci.yml`. To strip an image, re-save it with
+sharp, which drops all metadata unless told otherwise.
+
+```bash
+node scripts/metadata/check.mjs site/public site/src
+```
+
+## `lambda/`: the chatbot's offline tests (CI gate)
+
+Runs the real `lambda/index.mjs` against a fake AWS SDK. No credentials, network
+or `node_modules`. Blocking in `ci.yml`, and again in `lambda.yml` before a deploy.
+
+```bash
+node scripts/lambda/logic-test.mjs
+```
 
 ## `links/` — the internal link checker (CI gate)
 
 Resolves every root-relative link in `site/dist` the way a static host does —
 `/` becomes `index.html`, `/blog/` becomes `blog/index.html` — and verifies any
-fragment exists as an `id`. Blocking, in `ci.yml`.
+fragment exists as an `id`. It checks the files the stylesheets load as well.
+Blocking, in `ci.yml`.
 
 It exists because **lychee cannot do this**. Given `--root-dir`, lychee resolves
 `/#about` to the `site/dist` *directory* and looks for an anchor inside it;

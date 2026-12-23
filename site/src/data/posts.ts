@@ -26,7 +26,7 @@ export const posts: readonly Post[] = [
     title: 'How this site is deployed',
     summary:
       'Terraform across two providers, GitHub Actions with OIDC and no stored cloud keys, ' +
-      'and the parts that broke on the way — the architecture story behind the page you are reading.',
+      'and the parts that broke on the way: the architecture story behind the page you are reading.',
     status: 'published',
     published: '2026-09-01',
   },

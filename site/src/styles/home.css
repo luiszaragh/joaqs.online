@@ -1,0 +1,811 @@
+/* The home page. DECISIONS.md #65.
+ *
+ * Written twice on purpose. First the plain document that everyone without
+ * scripts, and every printer, gets. Then, under html[data-js], the stage: one
+ * section at a time beside the wheel. */
+
+/* ---- the plain document -------------------------------------------------- */
+
+.stage {
+  padding: calc(var(--bar-h) + 40px) var(--gutter) calc(var(--nav-h) + 40px);
+  outline: none;
+}
+
+.stage .sec {
+  padding-top: 64px;
+  scroll-margin-top: var(--bar-h);
+}
+
+.stage .in {
+  display: grid;
+  gap: 30px;
+  width: var(--col);
+  max-width: 100%;
+}
+
+.stage h2 {
+  outline: none;
+  position: relative;
+  justify-self: start;
+  font-size: var(--text-display);
+  line-height: 0.95;
+}
+
+.stage h3 {
+  font-size: clamp(24px, 2.4vw, 32px);
+  line-height: 1.08;
+}
+
+.stage ul,
+.stage ol {
+  padding: 0;
+  list-style: none;
+}
+
+/* A title is two halves that meet along the cut. */
+.x,
+.y {
+  display: block;
+}
+
+.stage h2 .x { clip-path: polygon(-20% -30%, 120% -30%, 120% 39.5%, -20% 67.5%); }
+.stage h2 .y { position: absolute; inset: 0; clip-path: polygon(-20% 65%, 120% 37%, 120% 130%, -20% 130%); }
+
+.home .void,
+.void,
+.water,
+.shore,
+.ring,
+.blade,
+.wheel-mirror,
+.home .w,
+.door,
+.skip {
+  display: none;
+}
+
+.name {
+  width: min(560px, 78vw);
+  height: auto;
+  margin-bottom: 14px;
+  overflow: visible;
+  fill: var(--color-ink);
+}
+
+.role {
+  font-size: clamp(22px, 2.5vw, 32px);
+  font-weight: 600;
+  font-stretch: 87%;
+  line-height: 1.2;
+}
+
+/* about */
+.intro {
+  font-size: clamp(19px, 1.75vw, 23px);
+  line-height: 1.5;
+}
+
+.intro i {
+  font-style: normal;
+}
+
+/* certifications */
+.certs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+
+.certs a {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  text-decoration: none;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.certs img {
+  width: auto;
+  height: 120px;
+  margin: 0 0 6px -8px;
+}
+
+.certs .code {
+  font-size: clamp(22px, 2.4vw, 32px);
+  font-weight: 600;
+  font-stretch: 75%;
+  line-height: 1.1;
+}
+
+.stop {
+  margin-left: 6px;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+html:not([data-js]) .stop {
+  display: none;
+}
+
+/* Nothing turns, so there is nothing to stop. */
+@media (prefers-reduced-motion: reduce) {
+  .stop { display: none; }
+}
+
+/* projects */
+.work {
+  display: grid;
+  gap: 24px;
+}
+
+.slab {
+  display: grid;
+  justify-items: start;
+  gap: 11px;
+  text-decoration: none;
+}
+
+.slab h3 {
+  --cut-y: -6px;
+  --cut-h: 3px;
+  position: relative;
+  font-size: clamp(28px, min(3.5vw, 6.4dvh), 46px);
+  line-height: 1;
+}
+
+.slab .x { clip-path: polygon(-5% -20%, 105% -20%, 105% 32%, -5% 76%); }
+.slab .y { position: absolute; inset: 0; clip-path: polygon(-5% 73%, 105% 29%, 105% 130%, -5% 130%); }
+
+
+.tools {
+  font-size: 1rem;
+  line-height: 1.35;
+  transition: color var(--dur-base) var(--ease-out);
+}
+
+/* blog */
+.posts {
+  display: grid;
+  gap: 26px;
+}
+
+.post {
+  text-decoration: none;
+  display: inline-block;
+}
+
+.post h3 {
+  font-size: clamp(28px, min(3.4vw, 6.4dvh), 44px);
+  --cut-y: -5px;
+  --cut-h: 3px;
+}
+
+.posts p {
+  margin-top: 12px;
+  font-size: 1.0625rem;
+}
+
+/* experience */
+.jobs {
+  position: relative;
+  display: grid;
+  gap: clamp(14px, 2.2dvh, 24px);
+}
+
+.jobs > li {
+  display: grid;
+  grid-template-columns: 106px minmax(0, 1fr);
+  gap: 48px;
+}
+
+.jobs::before {
+  content: '';
+  position: absolute;
+  left: 129px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  background: var(--gold);
+}
+
+.when {
+  padding-top: 4px;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.jobs h3 {
+  font-size: clamp(22px, 2vw, 28px);
+}
+
+.where {
+  margin-top: 3px;
+  font-size: 1.0625rem;
+}
+
+.jobs li ul {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.jobs li li {
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+@media (min-width: 1024px) {
+  .jobs > li { grid-template-columns: 150px minmax(0, 1fr); gap: 40px; }
+  .jobs::before { left: 168px; }
+  .when span { display: block; }
+}
+
+.certs .level { display: block; }
+
+/* skills */
+.skills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px 30px;
+}
+
+.skills dt {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  font-stretch: 87%;
+  line-height: 1.25;
+}
+
+.skills dd {
+  margin-top: 3px;
+  font-size: 1rem;
+  line-height: 1.38;
+}
+
+/* contact */
+.mail {
+  --cut-y: -3px;
+  --cut-h: 3px;
+  max-width: 100%;
+  font-size: clamp(25px, 3.5vw, 46px);
+  font-weight: 600;
+  font-stretch: 75%;
+  line-height: 1.2;
+  border-bottom: 3px solid var(--gold);
+}
+
+.mail span {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.mail i {
+  display: inline-block;
+  font-style: normal;
+}
+
+.note {
+  margin-top: 14px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+}
+
+.links a {
+  display: inline-block;
+  padding: 8px 0;
+  font-weight: 600;
+  --cut-y: 5px;
+}
+
+.facts {
+  font-size: 1rem;
+}
+
+/* Clear of the descenders in running text. */
+.late .cut {
+  --cut-y: -2px;
+}
+
+.links .cut {
+  --cut-y: 5px;
+}
+
+/* The same hover for all of it: see "the hover language" in global.css. */
+@media (hover: hover) {
+  .slab:hover .tools { color: var(--color-ink); }
+
+  .certs a:hover .code::after,
+  .slab:hover h3::after,
+  .post:hover h3::after {
+    transform: scaleX(1) skewX(-30deg);
+    transform-origin: 0 50%;
+  }
+
+  html:has(.hub:hover) .wheel { --nudge: 0.12; }
+}
+
+.certs a:focus-visible .code::after,
+.slab:focus-visible h3::after,
+.post:focus-visible h3::after {
+  transform: scaleX(1) skewX(-30deg);
+  transform-origin: 0 50%;
+}
+
+@media (max-width: 1023px) {
+  .jobs > li { grid-template-columns: 92px minmax(0, 1fr); gap: 34px; }
+  .jobs::before { left: 108px; }
+  .skills { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 640px) {
+  .stage .in { gap: 20px; }
+  .stage h2 { font-size: 50px; }
+  .certs { gap: 10px; }
+  .certs a, .certs .dim { font-size: 0.875rem; }
+  .certs .code { font-size: 22px; }
+  .certs img { height: 80px; margin-left: -5px; }
+  .jobs::before { left: 0; }
+  .jobs > li { grid-template-columns: 1fr; gap: 0; padding-left: 18px; }
+  .when { padding: 0; }
+  .jobs li li { font-size: 1rem; line-height: 1.42; }
+  .skills { gap: 12px 18px; }
+  .skills dt { font-size: 1rem; }
+  .skills dd { font-size: 0.875rem; line-height: 1.32; }
+  .posts { gap: 18px; }
+  .posts p { margin-top: 8px; font-size: 1rem; line-height: 1.42; }
+  .work { gap: 18px; }
+  .role { font-size: 22px; }
+}
+
+/* ---- the stage ------------------------------------------------------------ */
+
+@media screen {
+  html[data-js][data-page='home'] {
+    overflow: hidden;
+    overscroll-behavior: none;
+
+    & .stage {
+      position: fixed;
+      inset: 0;
+      padding: 0;
+      overflow: hidden;
+      touch-action: manipulation; /* two fingers still zoom */
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    & .stage > * {
+      pointer-events: auto;
+    }
+
+    /* The wheel's own button sits above an empty stage, never above text. */
+    & .home {
+      pointer-events: none;
+    }
+
+    & .sec {
+      position: absolute;
+      inset: 0 auto var(--nav-h) 0;
+      display: grid;
+      width: calc(var(--col) + 2 * var(--gutter));
+      max-width: 100%;
+      padding: calc(var(--bar-h) + 8px) var(--gutter) 14px;
+      overflow: hidden auto;
+      scrollbar-width: none;
+      opacity: 0;
+      visibility: hidden;
+      transition:
+        opacity 200ms ease-in,
+        visibility 0s 200ms;
+    }
+
+    & .sec.on {
+      opacity: 1;
+      visibility: visible;
+      transition: none;
+    }
+
+    & .in {
+      margin: auto auto auto 0;
+      max-width: none;
+      transition: transform var(--d, 300ms) var(--e, ease-out);
+    }
+
+    & .sec.on .in {
+      transform: translateY(calc(var(--strain, 0) * -34px));
+    }
+
+    & .sec.out .in {
+      transform: translateY(calc(var(--dir, 1) * -70px)) scale(0.97);
+      transition: transform 200ms var(--ease-in);
+    }
+
+    /* Certifications: the badges ride a ring. scripts/badges.ts turns --r; the
+       rest follows from it. --d is 1 at the front of the ring and 0 at the back. */
+    & .certs {
+      --r: 0;
+      --bd: min(168px, 25dvh);
+      --rx: min(260px, calc((var(--col) - var(--bd)) / 2 - 24px));
+      position: relative;
+      padding-top: calc(var(--bd) + 34px);
+      touch-action: pan-y pinch-zoom;
+      -webkit-user-select: none;
+      user-select: none;
+      cursor: grab;
+    }
+
+    & .certs:active { cursor: grabbing; }
+
+    & .certs::before {
+      content: '';
+      position: absolute;
+      left: calc(50% - var(--rx) - 24px);
+      top: calc(var(--bd) * 0.86 - 14px);
+      width: calc(var(--rx) * 2 + 48px);
+      height: 34px;
+      border: 1px solid var(--color-edge);
+      border-radius: 50%;
+    }
+
+    & .certs li {
+      --a: calc((var(--r) + var(--i) * 360 / var(--n)) * 1deg);
+      --d: calc((cos(var(--a)) + 1) / 2);
+    }
+
+    & .certs img {
+      position: absolute;
+      left: calc(50% - var(--bd) / 2);
+      top: 0;
+      z-index: calc(var(--d) * 10);
+      width: var(--bd);
+      height: var(--bd);
+      margin: 0;
+      opacity: calc(0.4 + 0.6 * var(--d));
+      transform: translate(calc(sin(var(--a)) * var(--rx)), calc((var(--d) - 1) * 26px + 8px)) scale(calc(0.52 + 0.48 * var(--d)));
+    }
+
+    /* The gold line fills under the badge that is in front. */
+    & .certs li a::before {
+      content: '';
+      width: 100%;
+      height: 3px;
+      margin-bottom: 8px;
+      background: linear-gradient(var(--gold), var(--gold)) no-repeat 0 0 / calc(max(0, 1.5 * var(--d) - 0.5) * 100%) 100%, var(--color-rule);
+    }
+
+    /* home: the shore */
+    & .home {
+      position: absolute;
+      inset: 0;
+      transition:
+        opacity 380ms calc(var(--L, 580ms) - 260ms),
+        transform 520ms calc(var(--L, 580ms) - 260ms) cubic-bezier(0.1, 0.9, 0.2, 1),
+        visibility 0s calc(var(--L, 580ms) - 260ms);
+    }
+
+    &:not([data-at='0']) .home {
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-30px);
+      transition:
+        opacity 220ms,
+        transform 260ms ease-in,
+        visibility 0s 260ms;
+    }
+
+    & .home :is(.water, .shore, .ring, .blade, .wheel-mirror) {
+      display: block;
+    }
+
+    & .home .ct {
+      position: absolute;
+      inset: 0;
+      transform: translateY(calc(var(--strain, 0) * -34px));
+      transition: transform var(--d, 300ms) var(--e, ease-out);
+    }
+
+    & .water {
+      position: absolute;
+      inset: var(--shore) 0 0;
+      background: linear-gradient(var(--color-rule), var(--color-paper) 62%);
+      opacity: 0.55;
+    }
+
+    & .shore {
+      position: absolute;
+      inset: var(--shore) 0 auto;
+      border-top: 1px solid var(--color-edge);
+    }
+
+    & .home {
+      --wh: min(29dvh, calc((100vw - 90px - var(--ws) * 1.068 - 5vw) / 5.06));
+    }
+
+    & .w {
+      position: absolute;
+      bottom: calc(100dvh - var(--shore));
+      display: block;
+      height: var(--wh);
+      transform-origin: 0 100%;
+      transition: transform var(--L, 700ms) cubic-bezier(0.5, 0, 0.1, 1);
+    }
+
+    & .w.l { right: calc(50vw + var(--ws) * 0.534 + 1.5vw); }
+    & .w.r { left: calc(50vw + var(--ws) * 0.534 + 1.5vw); }
+
+    & .w svg {
+      width: auto;
+      height: 100%;
+      max-width: none;
+      overflow: visible;
+      fill: var(--color-ink);
+    }
+
+    & .w .mirror {
+      position: absolute;
+      left: 0;
+      top: 100%;
+      transform: scaleY(-1);
+      opacity: 0.3;
+      filter: url(#ripple);
+      -webkit-mask: linear-gradient(transparent 22%, #000);
+      mask: linear-gradient(transparent 22%, #000);
+    }
+
+    & .wheel-mirror {
+      position: absolute;
+      left: 50vw;
+      top: var(--shore);
+      width: calc(var(--ws) * 1.068);
+      height: calc(var(--ws) * 1.068);
+      padding: calc(var(--ws) * 0.034);
+      transform: translateX(-50%) scaleY(-1);
+      color: var(--gold);
+      opacity: 0.2;
+      -webkit-mask: linear-gradient(transparent 45%, #000);
+      mask: linear-gradient(transparent 45%, #000);
+      transition: opacity 260ms;
+    }
+
+    & .wheel-mirror svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    & .half { transition: transform 260ms cubic-bezier(0.1, 0.9, 0.2, 1); }
+    & .cut-name .w .up { transform: translate(10px, -7px); }
+    & .cut-name .w .dn { transform: translate(-6px, 0); }
+    & .cut-name .name .up { transform: translate(17px, -9px); }
+    & .cut-name .name .dn { transform: translate(-9px, 5px); }
+
+    & .blade {
+      position: absolute;
+      inset: auto 0 calc(100dvh - var(--shore) + var(--wh) * 0.47);
+      height: 3px;
+      background: var(--color-cut);
+      transform: rotate(-3.2deg) scaleX(0);
+    }
+
+    & .cutting .blade { animation: blade 420ms cubic-bezier(0.1, 0.8, 0.2, 1) both; }
+
+    & .ring {
+      position: absolute;
+      left: 50%;
+      top: calc(var(--shore) + 16dvh);
+      width: 30vw;
+      height: 7dvh;
+      margin: -3.5dvh 0 0 -15vw;
+      border: 1px solid var(--gold);
+      border-radius: 50%;
+      opacity: 0;
+    }
+
+    &:not([data-aside]) .locked .ring { animation: ripple 1500ms cubic-bezier(0.1, 0.6, 0.3, 1); }
+    &:not([data-aside]) .locked .ring + .ring { animation-delay: 190ms; }
+
+    & .title {
+      position: absolute;
+      left: 0;
+      top: calc(var(--shore) + 14dvh);
+      transition: transform var(--L, 700ms) cubic-bezier(0.5, 0, 0.1, 1);
+    }
+
+    &:not([data-aside]) .title > * { text-align: center; }
+
+    & .title > * {
+      width: max-content;
+      max-width: calc(100vw - 2 * var(--gutter));
+      transform: translateX(calc(50vw - 50%));
+      transition: transform var(--L, 700ms) cubic-bezier(0.5, 0, 0.1, 1);
+    }
+
+    & .name { display: none; }
+
+    /* After the first scroll the wheel stands at the side, and the name
+       gathers in the text column with everything else. */
+    &[data-aside] .w.l { transform: translateX(var(--tl, 0)) scale(var(--f, 1)); }
+    &[data-aside] .w.r { transform: translateX(var(--tr, 0)) scale(var(--f, 1)); }
+    &[data-aside] .title > * { transform: translateX(var(--gutter)); }
+    &[data-aside] .wheel-mirror { opacity: 0; }
+
+    /* The water ends before the wheel: the gold is never seen through it. */
+    & :is(.water, .shore) {
+      --mk: 100vw;
+      -webkit-mask: linear-gradient(90deg, #000 var(--mk), transparent calc(var(--mk) + 160px));
+      mask: linear-gradient(90deg, #000 var(--mk), transparent calc(var(--mk) + 160px));
+      transition: --mk var(--L, 700ms) var(--ease-in-out), opacity 420ms;
+    }
+    &[data-aside] :is(.water, .shore) { --mk: calc(var(--col) * 0.62); }
+
+    /* ---- entrances: each section has one, on the beat of the wheel ---- */
+    & .go {
+      --T: calc(var(--L, 580ms) + 260ms);
+    }
+
+    & .go h2 { animation: settle 360ms calc(var(--L, 580ms) + 90ms) var(--ease-in-out) both; transform-origin: 0 50%; }
+    & .go h2 .x { animation: from-left 430ms calc(var(--L, 580ms) - 430ms) cubic-bezier(0.45, 0, 0.9, 0.55) both; }
+    & .go h2 .y { animation: from-right 430ms calc(var(--L, 580ms) - 430ms) cubic-bezier(0.45, 0, 0.9, 0.55) both; }
+
+    & .go .intro i { animation: lit 360ms calc(var(--T) + var(--i) * 13ms) ease-out both; }
+
+    & .go .certs li a > span { animation: rise 420ms calc(var(--T) + 160ms + var(--i) * 80ms) cubic-bezier(0.1, 0.8, 0.2, 1) backwards; }
+    & .go .certs li a::before { animation: lit 300ms var(--T) backwards; }
+    & .go .certs img { animation: lit 300ms var(--T) backwards; }
+    & .go .certs::before { animation: lit 500ms calc(var(--T) + 200ms) backwards; }
+
+    & .go .work li { animation: lit 200ms calc(var(--T) + var(--i) * 120ms) both; }
+    & .go .slab .x { --px: 32px; --py: -8px; animation: heal 560ms calc(var(--T) + var(--i) * 120ms) cubic-bezier(0.3, 0, 0.1, 1) backwards; }
+    & .go .slab .y { --px: -32px; --py: 8px; animation: heal 560ms calc(var(--T) + var(--i) * 120ms) cubic-bezier(0.3, 0, 0.1, 1) backwards; }
+
+    & .go .posts li { animation: unveil 620ms calc(var(--T) + var(--i) * 110ms) var(--ease-in-out) backwards; }
+
+    & .jobs::before { transform-origin: 50% 0; }
+    & .go .jobs::before { animation: grow 620ms var(--T) var(--ease-in-out) both; }
+    & .go .jobs > li > * { animation: out-right 460ms calc(var(--T) + 120ms + var(--i) * 130ms) cubic-bezier(0.1, 0.8, 0.2, 1) backwards; }
+    & .go .jobs > li > .when { animation-name: out-left; }
+
+    & .go .skills div { animation: spread 560ms calc(var(--T) + var(--i) * 45ms) cubic-bezier(0.1, 0.8, 0.2, 1) both; }
+
+    & .go .mail { animation: lit 200ms var(--T) backwards; }
+    & .go .mail i { animation: roll 460ms calc(var(--T) + var(--i) * 16ms) cubic-bezier(0.1, 0.9, 0.2, 1) both; }
+    & .go .mail i:nth-child(even) { --ry: -110%; }
+    & .go .late { animation: rise 420ms calc(var(--T) + 420ms) cubic-bezier(0.1, 0.8, 0.2, 1) both; }
+  }
+
+  @media (max-width: 640px) {
+    html[data-js][data-page='home'] {
+      & .sec { bottom: calc(var(--nav-h) + min(59.8vw, 27.8dvh) - 62px); padding: calc(var(--bar-h) + 8px) var(--gutter) 8px; width: 100%; }
+      & .in { width: 100%; }
+      & .stage h2 { --big: 1.4; }
+      --in: 100vw;
+      & .certs { --bd: min(132px, 16dvh); --rx: min(108px, calc((100vw - 2 * var(--gutter) - var(--bd)) / 2)); }
+      & .w, & .home .wheel-mirror { display: none; }
+      /* here the blade goes through the name below the wheel */
+      & .home .blade { inset: calc(var(--shore) + 4dvh + 7.4vw) 0 auto; }
+      /* more below: the text fades out before it reaches the wheel */
+      & #experience {
+        padding-bottom: 52px;
+        -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent calc(100% - 24px));
+        mask-image: linear-gradient(#000 calc(100% - 56px), transparent calc(100% - 24px));
+      }
+      & .name { display: block; width: 78vw; }
+      & .title { top: calc(var(--shore) + 4dvh); }
+      & .title .dim { font-size: 0.875rem; }
+      &[data-aside] .title { transform: translateY(-34dvh); }
+      &[data-aside] :is(.water, .shore) { opacity: 0; }
+    }
+  }
+
+  /* ---- the opening ---- */
+  html[data-opening] {
+    & .void { position: absolute; inset: 0; display: block; background: oklch(13.5% 0.008 25); z-index: -1; }
+    & .void i { position: absolute; inset: 0; clip-path: circle(0 at 50% 50%); }
+    & .void .d1 { background: var(--color-dom); }
+    & .void .d2 { background: var(--color-paper); }
+
+    & .wheel {
+      --cx: var(--rx, -100vw) !important;
+      --cy: var(--iy, 50dvh) !important;
+      --z: calc(var(--cam, 1) * tan(atan2(var(--ws), var(--S)))) !important;
+      transition: transform var(--cd, 0s) var(--ce, ease);
+      z-index: 3;
+    }
+
+    & .stage { z-index: 2; }
+
+    /* Drawn ahead at near-zero opacity, so it is ready when the camera pulls back. */
+    & .home {
+      opacity: 0.001 !important;
+      will-change: transform;
+      transform-origin: 50% var(--hy);
+      transform: translateY(calc(var(--iy, 50dvh) - var(--hy))) scale(var(--cam, 1)) !important;
+      transition: transform var(--cd, 0s) var(--ce, ease), opacity 260ms !important;
+    }
+
+    & .home :is(.title, .w .mirror, .wheel-mirror) { opacity: 0 !important; }
+
+    & [data-bar], & [data-nav], & .hub { opacity: 0; visibility: hidden; }
+    & .door, & .skip { z-index: 7; --color-ink: oklch(93% 0.006 70); --color-paper: oklch(13.5% 0.008 25); --color-focus: oklch(93% 0.006 70); color: oklch(71% 0.012 50); }
+  }
+
+  html:is([data-opening='gate'], [data-opening='ready']) { --cam: var(--c1); --iy: 43dvh; }
+  html[data-opening='spin'] { --cam: var(--c2); --iy: 50dvh; }
+  html[data-opening='pull'] { --cam: 1; --iy: var(--hy); }
+  html[data-opening='pull'] .home { opacity: 1 !important; }
+  html[data-opening='pull'] .home.cut-name .title { opacity: 1 !important; }
+  html[data-opening='pull'] .void i { animation: open 640ms cubic-bezier(0.3, 0, 0.3, 1) both; }
+  html[data-opening='pull'] .void .d2 { animation-duration: 900ms; animation-delay: 190ms; }
+
+  .home :is(.title, .w .mirror) { transition: opacity 420ms; }
+
+  .door { position: fixed; inset: 79dvh 0 auto; justify-items: center; gap: 6px; }
+  html[data-opening='gate'] .door { display: grid; animation: rise 420ms 900ms var(--ease-out) both; }
+  .enter { --slant: 12px; min-height: 50px; padding: 0 38px; font-size: 1.1875rem; }
+  .hush, .skip { --cut-y: 8px; min-height: 44px; font-size: 1rem; }
+  .skip { position: fixed; right: var(--gutter); bottom: 14px; }
+  html:is([data-opening='gate'], [data-opening='spin']) .skip { display: block; }
+  .who { margin-bottom: 8px; font-size: 1.0625rem; }
+}
+
+@media (max-width: 640px) {
+  html:is([data-opening='gate'], [data-opening='ready']) { --iy: 40dvh; }
+  .door { top: 72dvh; }
+}
+
+/* A phone held sideways: tall sections scroll, the first screen still fits whole. */
+@media screen and (max-height: 500px) and (min-width: 641px) {
+  html[data-page='home'] { --shore: 56dvh; --bar-h: 56px; --nav-h: 46px; }
+  html[data-js][data-page='home'] .title { top: calc(var(--shore) + 5dvh); }
+  html[data-js][data-page='home'] .title .dim { font-size: 0.9375rem; }
+  html:is([data-opening='gate'], [data-opening='ready']) { --iy: 37dvh; }
+}
+
+/* The same on a narrow window zoomed far in. */
+@media screen and (max-height: 500px) and (max-width: 640px) {
+  html[data-page='home'] { --shore: 46dvh; --ws: min(26dvh, 40vw); --bar-h: 72px; --nav-h: 44px; }
+  html[data-js][data-page='home'] .title { top: calc(var(--shore) + 2dvh); }
+  html[data-js][data-page='home'] .name { width: min(300px, 60vw); margin-bottom: 4px; }
+  html[data-js][data-page='home'][data-aside] .title { transform: translateY(-16dvh); }
+  html:is([data-opening='gate'], [data-opening='ready']) { --iy: 34dvh; }
+}
+
+@media screen and (max-height: 500px) {
+  .door { inset: auto 0 6px; gap: 0; }
+}
+
+/* Registered so the edge of the water can glide. */
+@property --mk {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes blade {
+  0% { transform: rotate(-3.2deg) scaleX(0); transform-origin: 0 50%; }
+  45% { transform: rotate(-3.2deg) scaleX(1); transform-origin: 0 50%; }
+  46% { transform-origin: 100% 50%; }
+  100% { transform: rotate(-3.2deg) scaleX(0); transform-origin: 100% 50%; }
+}
+
+@keyframes ripple { 0% { transform: scale(0.2); opacity: 0.8; } 100% { transform: scale(3.4); opacity: 0; } }
+@keyframes open { to { clip-path: circle(120% at 50% var(--hy)); } }
+@keyframes settle { from { transform: translateY(var(--mid, 0px)) scale(var(--big, 1.55)); } to { transform: none; } }
+@keyframes from-left { from { transform: translateX(calc(-100% - var(--gutter))); } to { transform: none; } }
+@keyframes from-right { from { transform: translateX(var(--in, var(--col))); } to { transform: none; } }
+@keyframes lit { from { opacity: 0; } to { opacity: 1; } }
+@keyframes carry { from { transform: rotate(-22deg); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes heal { from { transform: translate(var(--px), var(--py)); } }
+@keyframes unveil { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(-10% -2% -10% -2%); } }
+@keyframes grow { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes out-left { from { transform: translateX(40px); opacity: 0; } }
+@keyframes out-right { from { transform: translateX(-40px); opacity: 0; } }
+@keyframes spread { from { transform: translate(var(--fx), var(--fy)) scale(0.6); opacity: 0; } }
+@keyframes roll { from { transform: translateY(var(--ry, 110%)); } to { transform: none; } }
+@keyframes rise { from { transform: translateY(16px); opacity: 0; } }

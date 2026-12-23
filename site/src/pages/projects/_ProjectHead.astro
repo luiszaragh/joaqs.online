@@ -1,0 +1,30 @@
+---
+// The head every project page shares. The underscore keeps this file from
+// becoming a route. The title carries the same transition name as the title in
+// the list that led here, so the clicked title travels into this h1.
+import type { projects } from '../../data/profile';
+
+interface Props {
+  project: (typeof projects)[number];
+}
+
+const { project } = Astro.props;
+---
+
+<header class="page-head">
+  <a class="back cut" href="/#projects">Back to projects</a>
+  <h1 transition:name={`title-${project.slug}`}>{project.title}</h1>
+  <p class="summary">{project.summary}</p>
+  <p class="facts">{project.stack.join(', ')}</p>
+  <slot />
+  {
+    project.repo && (
+      <p class="facts">
+        Source:{' '}
+        <a href={project.repo} target="_blank" rel="noopener noreferrer">
+          {project.repo.replace('https://', '')}
+        </a>
+      </p>
+    )
+  }
+</header>

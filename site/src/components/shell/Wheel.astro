@@ -1,0 +1,268 @@
+---
+// The gold wheel: eight straight bars, one plain ring, round balls at the ends
+// and in the middle. One handle for each section of the site.
+//
+// It is one drawing in stacked layers: flat gold, a shadow, a light, and an ink
+// line. The shadow and the light are held still by wedges (clip-path; a gradient
+// mask made the first turn stutter) while the gold turns underneath, which is what makes it look like metal. Every layer turns with a
+// plain transform so the graphics card does the work.
+//
+// scripts/wheel.ts moves it. It stays in the page across navigations.
+const V = 'viewBox="-200 -200 400 400" aria-hidden="true"';
+const eight = [0, 1, 2, 3, 4, 5, 6, 7];
+const h8 = (id: string) => eight.map((i) => `<use href="#${id}" transform="rotate(${i * 45})"/>`).join('');
+const balls = (cls: string, r: number) =>
+  eight.map((i) => `<circle class="${cls}" cy="-181.6" r="${r}" transform="rotate(${i * 45})"/>`).join('');
+const layer = (cls: string, inner: string) => `<div class="ly ${cls}"><svg ${V}>${inner}</svg></div>`;
+const gold = (id: string) => `<g fill="currentColor"><use href="#${id}"/></g>`;
+const ink = (id: string) => layer('', `<g class="w-ink"><use href="#${id}"/></g>`);
+const coat = (id: string, glint: string) =>
+  layer('w-gold', gold(id)) +
+  layer('sh', gold(id)) +
+  layer('lt', `<g fill="none" stroke="currentColor"><use href="#${glint}"/></g>`);
+
+const defs = `
+<path id="ob" d="M-7.2-122V-156H7.2V-122Z"/><path id="ib" d="M-7.2-114V-20H7.2V-114Z"/>
+<path id="obl" d="M-7.2-127.6V-151M7.2-127.6V-151"/><path id="ibl" d="M-7.2-110.4V-27M7.2-110.4V-27"/>
+<path id="rim" fill-rule="evenodd" d="M0-128A128 128 0 1 1 0 128 128 128 0 1 1 0-128ZM0-110.5A110.5 110.5 0 1 0 0 110.5 110.5 110.5 0 1 0 0-110.5Z"/>
+<circle id="bo" cy="-181.6" r="31.9"/>
+<g id="so">${h8('ob')}<use href="#rim"/></g>
+<g id="lo">${h8('obl')}<circle r="128"/><circle r="110.5"/>${h8('bo')}</g>
+<g id="si">${h8('ib')}</g><g id="li">${h8('ibl')}</g>
+<path id="obt" d="M-4.4-130.5V-148"/><path id="ibt" d="M-4.4-107V-34"/>
+<g id="to"><circle r="124.8" stroke-width="2.6"/><g stroke-width="2.2">${h8('obt')}</g></g>
+<g id="ti" stroke-width="2.2">${h8('ibt')}</g>`;
+
+const drawing =
+  '<div class="shock"></div>' +
+  layer('smear', `<g fill="currentColor"><use href="#so"/>${balls('', 31.9)}</g>`) +
+  coat('si', 'ti') +
+  ink('li') +
+  layer('still', '<circle class="b0" r="28.7"/><circle class="b1" cx="-3" cy="-3.1" r="24.3"/><circle class="b2" cx="-9.6" cy="-10.8" r="6.6"/><circle class="w-ink" r="28.7"/>') +
+  coat('so', 'to') +
+  layer('', balls('b0', 31.9)) +
+  layer('b1w', balls('b1', 27.4)) +
+  layer('b2w', balls('b2', 7.4)) +
+  ink('lo');
+---
+
+<div class="wheel" aria-hidden="true" transition:persist="wheel">
+  <svg width="0" height="0" style="position:absolute"><defs set:html={defs} /></svg>
+  <Fragment set:html={drawing} />
+</div>
+<button class="hub" type="button" title="Spin the wheel" transition:persist="hub">
+  <span class="visually-hidden">Spin the wheel</span>
+</button>
+
+<style is:global>
+  :root {
+    /* Home, before the first scroll: the wheel stands between the two words,
+       on the shore line at 64% of the height. --hy is its hub. */
+    --shore: 64dvh;
+    --ws: min(37dvh, 23vw);
+    --hy: calc(var(--shore) - var(--ws) * 0.534);
+    /* the opening's camera: how close at rest, how close while spinning */
+    --c1: 1.6;
+    --c2: 2.35;
+  }
+
+  @media (max-width: 640px) {
+    :root {
+      --shore: 58dvh;
+      --ws: min(34dvh, 62vw);
+      --c1: 1.25;
+      --c2: 1.75;
+    }
+  }
+
+  .wheel {
+    --z: 1;
+    --a: calc((var(--turn, 0) + var(--nudge, 0)) * 45deg + var(--strain, 0) * 14deg);
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    width: var(--S);
+    height: var(--S);
+    pointer-events: none;
+    transform: translate(calc(var(--cx) - 50%), calc(var(--cy) - 50%)) scale(var(--z));
+    transition:
+      transform var(--L, 700ms) cubic-bezier(0.5, 0, 0.1, 1),
+      opacity 300ms;
+    view-transition-name: wheel;
+  }
+
+  .hub {
+    position: fixed;
+    left: var(--cx);
+    top: var(--cy);
+    z-index: 3;
+    width: calc(var(--S) * 1.068);
+    height: calc(var(--S) * 1.068);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  /* The wheel stands in the middle only until the visitor starts to scroll. */
+  html[data-js][data-page='home']:not([data-aside]) .wheel {
+    --cx: 50vw;
+    --cy: var(--hy);
+    --z: tan(atan2(var(--ws), var(--S))); /* the ratio of two lengths, in every browser */
+  }
+
+  html[data-page='home']:not([data-aside]) .hub {
+    left: 50vw;
+    top: var(--hy);
+    width: calc(var(--ws) * 1.068);
+    height: calc(var(--ws) * 1.068);
+  }
+
+  /* The assistant is open: the wheel shrinks into its header and turns there
+     while an answer is on its way. */
+  html[data-js][data-asking] .wheel {
+    --head: 88px;
+    --cx: calc(100vw - var(--chat-w) + 56px);
+    --cy: calc(var(--bar-h) + var(--head) / 2);
+    --z: tan(atan2(56px, var(--S)));
+    z-index: 7;
+    opacity: 1;
+  }
+
+  html[data-asking] .hub {
+    display: none;
+  }
+
+  @media (max-width: 640px) {
+    html[data-js][data-asking] .wheel {
+      --head: 72px;
+      --cx: calc(var(--gutter) + 28px);
+      --z: tan(atan2(48px, var(--S)));
+    }
+  }
+
+  @media (max-height: 500px) {
+    html[data-js][data-asking] .wheel {
+      --cy: calc(var(--head) / 2);
+    }
+  }
+
+  /* Without scripts the home page is a normal long page: the wheel waits at the side. */
+  html:not([data-js]) .hub {
+    display: none;
+  }
+
+  @media (max-width: 1023px) {
+    html:not([data-js]) .wheel {
+      display: none;
+    }
+  }
+
+  /* On a narrow reading page there is no side for it to stand at. */
+  @media (max-width: 1023px) {
+    html[data-page='reading'] .wheel {
+      opacity: 0;
+    }
+
+    html[data-page='reading'] .hub {
+      display: none;
+    }
+  }
+
+  @media print {
+    .wheel,
+    .hub {
+      display: none;
+    }
+  }
+
+  .wheel .ly {
+    position: absolute;
+    inset: 0;
+  }
+
+  .wheel .ly svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    overflow: visible;
+    will-change: transform;
+    transform: rotate(var(--a));
+    transition: transform var(--d, 420ms) var(--e, cubic-bezier(0.2, 0.8, 0.2, 1));
+  }
+
+  /* While reading, the wheel turns with the page. */
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+      html[data-page='reading'] .wheel .ly:not(.still) svg {
+        animation: read linear both;
+        animation-timeline: scroll(root block);
+      }
+    }
+  }
+
+  @keyframes read {
+    from { rotate: 0deg; }
+    to { rotate: 180deg; }
+  }
+
+  .w-gold { color: var(--gold); }
+
+  .w-ink {
+    fill: none;
+    stroke: var(--gold-line);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+
+  .sh {
+    color: var(--gold-lo);
+    opacity: 0.6;
+    clip-path: polygon(50% 50%, 123% 34%, 121% 76%, 96% 109%, 58% 125%, 17% 117%);
+  }
+
+  .lt {
+    color: var(--gold-hi);
+    clip-path: polygon(50% 50%, -24% 60%, -20% 22%, 4% -9%, 42% -25%, 50% 50%, 50% -25%, 60% -24%);
+  }
+
+  .b0 { fill: var(--gold-lo); }
+  .b1 { fill: var(--gold); }
+  .b2 { fill: var(--gold-hi); }
+  .b1w { transform: translate(-0.78%, -0.82%); }
+  .b2w { transform: translate(-2.6%, -2.95%); }
+
+  .wheel .still svg {
+    transform: none;
+    transition: none;
+    will-change: auto;
+  }
+
+  /* A trailing copy that catches up, only while turning. */
+  .smear {
+    color: var(--gold);
+    opacity: 0;
+  }
+
+  .wheel .smear svg {
+    transition-duration: calc(var(--d, 420ms) + 170ms);
+  }
+
+  .turning .smear { opacity: 0.3; }
+
+  .shock {
+    position: absolute;
+    inset: 18%;
+    border: 2px solid var(--gold);
+    border-radius: 50%;
+    opacity: 0;
+  }
+
+  .locked:not(html[data-asking] *) .shock { animation: shock 620ms cubic-bezier(0.1, 0.7, 0.2, 1); }
+
+  @keyframes shock {
+    0% { transform: scale(1); opacity: 0.9; }
+    100% { transform: scale(1.28); opacity: 0; }
+  }
+</style>

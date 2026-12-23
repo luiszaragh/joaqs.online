@@ -18,7 +18,7 @@ export interface Section {
 }
 
 export const sections: readonly Section[] = [
-  { id: '00', slug: 'top', label: 'Header' },
+  { id: '00', slug: 'top', label: 'Home' },
   { id: '01', slug: 'about', label: 'About' },
   { id: '02', slug: 'certifications', label: 'Certifications' },
   { id: '03', slug: 'projects', label: 'Projects' },

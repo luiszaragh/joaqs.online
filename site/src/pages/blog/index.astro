@@ -1,55 +1,50 @@
 ---
 import DocumentLayout from '../../layouts/DocumentLayout.astro';
-import AnimatedText from '../../components/AnimatedText.astro';
 import { posts, statusLabels, isPublished } from '../../data/posts';
+import { displayDate } from './_display-date';
 
 // The blog's own page (DECISIONS.md #46). Posts are written from the decision
-// records rather than from memory (#27/#33). A published post links to its
-// page and shows its real date; anything unpublished is honest about its
-// state — a status badge, no fake dates, no dead links.
+// records rather than from memory (#27/#33). A published post links to its page
+// and shows its real date; anything unpublished says so, with no invented date
+// and no dead link.
+//
+// Each linked title carries the same transition name as the h1 of its post, so
+// the clicked title travels to the top of the page it opens.
 
-const title = 'Blog — Luis Zara';
 const description =
-  'Write-ups from building and running joaqs.online — the deployment, the security gates, and the decisions behind both.';
+  'Write-ups from building and running joaqs.online: the deployment, the security gates, and the decisions behind both.';
 ---
 
-<DocumentLayout title={title} description={description} statusLabel="Blog">
-  <main id="main" class="doc">
-    <header class="masthead reveal" data-reveal>
-      <p class="crumb">
-        <a href="/">← Luis Zara</a>
-      </p>
-      <h1 aria-label="Blog"><AnimatedText text="Blog" /></h1>
-      <p class="lede reveal-body">
-        How this site is built and run, written up properly — the same material a Help dialog would
-        have compressed into three paragraphs, given the room it actually needs.
+<DocumentLayout title="Blog - Luis Zara" description={description} section="blog">
+  <main id="main" class="page prose">
+    <header class="page-head">
+      <h1>Blog</h1>
+      <p class="summary">
+        How this site is built and run, written up properly, with the room it actually needs.
       </p>
     </header>
 
-    <ol class="posts reveal" data-reveal>
+    <ol class="posts" role="list">
       {
         posts.map((post) => (
-          <li class="post reveal-body">
-            <div class="post-head">
-              <h2>
-                {isPublished(post) ? <a href={`/blog/${post.slug}/`}>{post.title}</a> : post.title}
-              </h2>
-              {
-                isPublished(post) ? (
-                  <time class="date" datetime={post.published}>
-                    {post.published}
-                  </time>
-                ) : (
-                  <span class="badge">{statusLabels[post.status]}</span>
-                )
-              }
-            </div>
+          <li>
+            <h2>
+              {isPublished(post) ? (
+                <a class="cut" href={`/blog/${post.slug}/`}>
+                  <span transition:name={`title-${post.slug}`}>{post.title}</span>
+                </a>
+              ) : (
+                post.title
+              )}
+            </h2>
+            <p class="facts">
+              {post.published ? (
+                <time datetime={post.published}>{displayDate(post.published)}</time>
+              ) : (
+                statusLabels[post.status]
+              )}
+            </p>
             <p>{post.summary}</p>
-            {isPublished(post) && (
-              <p class="read">
-                <a href={`/blog/${post.slug}/`}>Read the post →</a>
-              </p>
-            )}
           </li>
         ))
       }
@@ -58,79 +53,28 @@ const description =
 </DocumentLayout>
 
 <style>
-  .doc {
-    max-width: var(--page-max);
-    margin-inline: auto;
-    padding: var(--space-xl) var(--page-gutter) var(--space-2xl);
-  }
-
-  .masthead {
-    padding-bottom: var(--space-lg);
-    border-bottom: var(--rule-hairline) solid var(--color-rule);
-    margin-bottom: var(--space-xl);
-  }
-
-  .crumb {
-    margin-bottom: var(--space-sm);
-    font-family: var(--font-chrome);
-    font-size: var(--text-xs);
-  }
-
-  h1 {
-    font-size: var(--text-display-s);
-  }
-
-  .lede {
-    margin-top: var(--space-sm);
-    max-width: var(--measure-narrow);
-    color: var(--color-ink-2);
-  }
-
   .posts {
-    list-style: none;
-    padding: 0;
     display: grid;
-    gap: var(--space-lg);
+    gap: var(--space-xl);
+    margin-top: var(--space-xl);
+    padding: 0;
+    list-style: none;
   }
 
-  .post-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-2xs) var(--space-sm);
-    margin-bottom: var(--space-2xs);
+  /* One box each: a title split over lines cannot travel as one piece. */
+  .posts a,
+  .posts span {
+    display: inline-block;
   }
 
-  .post-head h2 {
-    font-size: var(--text-xl);
+  /* 44px tall to a thumb, with the stroke kept close under the words. */
+  .posts a {
+    margin-block: calc(-1 * var(--space-3xs));
+    padding-block: var(--space-3xs);
+    --cut-y: 2px;
   }
 
-  .badge {
-    font-family: var(--font-chrome);
-    font-size: var(--text-2xs);
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    padding: 2px var(--space-2xs);
-    border: var(--rule-hairline) solid var(--color-rule);
-    border-radius: var(--radius-sm);
-    color: var(--color-ink-3);
-  }
-
-  .date {
-    font-family: var(--font-chrome);
-    font-size: var(--text-2xs);
-    letter-spacing: var(--tracking-wide);
-    color: var(--color-ink-3);
-  }
-
-  .post p {
-    max-width: var(--measure);
-    color: var(--color-ink-2);
-  }
-
-  .read {
-    margin-top: var(--space-2xs);
-    font-family: var(--font-chrome);
-    font-size: var(--text-xs);
+  .posts .facts {
+    margin-block: var(--space-2xs);
   }
 </style>

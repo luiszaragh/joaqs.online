@@ -1,0 +1,78 @@
+---
+import { profile } from '../../data/profile';
+import { sections } from '../../data/sections';
+
+// The section list, one link per handle of the wheel. Real links to /#slug, so
+// they work from any page and without scripts; on the home page
+// scripts/stage.ts turns the wheel to the section instead.
+interface Props {
+  current?: string;
+}
+const { current } = Astro.props;
+---
+
+<nav class="nav" aria-label="Sections" data-nav transition:persist="nav">
+  {
+    sections.map((s, k) => (
+      <a
+        class="cut"
+        href={s.slug === 'top' ? '/' : `/#${s.slug}`}
+        data-k={k}
+        data-slug={s.slug}
+        aria-current={current === s.slug ? 'true' : undefined}
+      >
+        {/* The first link carries the name, so no page is without it. */}
+        {k === 0 ? profile.name : s.label}
+      </a>
+    ))
+  }
+</nav>
+
+<style>
+  .nav {
+    position: fixed;
+    inset: auto auto 0 0;
+    width: 100vw;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 2.6vw, 38px);
+    height: var(--nav-h);
+    padding: 0 var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+    background: var(--color-paper);
+    border-top: 1px solid var(--color-rule);
+    font-size: 0.9375rem;
+    line-height: 1.2;
+    transition:
+      background-color var(--dur-base),
+      opacity var(--dur-slow);
+    view-transition-name: nav;
+  }
+
+  .nav a {
+    --cut-y: 6px;
+    --cut-h: 3px;
+    padding: 13px 0;
+    color: var(--color-ink-2);
+    white-space: nowrap;
+  }
+
+  .nav a[aria-current='true'] {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  @media (max-width: 640px) {
+    .nav {
+      gap: 20px;
+    }
+  }
+
+  @media print {
+    .nav {
+      display: none;
+    }
+  }
+</style>

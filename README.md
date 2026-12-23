@@ -1,12 +1,22 @@
 # joaqs.online
 
-Portfolio site for **Luis Zara — Cloud & DevOps Engineer**. A static Astro site
+Portfolio site for **Luis Zara, SRE / DevOps Engineer**. A static Astro site
 on S3 and CloudFront, provisioned entirely in Terraform, deployed from GitHub
 Actions over OIDC with no long-lived AWS keys, with a Claude-backed assistant on
 a Lambda Function URL behind the same distribution.
 
 Click-to-deploy hosting would have taken an afternoon. That was the point of not
 using it: for a DevOps portfolio, the deployment is half the pitch.
+
+## The site
+
+A gold wheel stands at the right of the screen and the content runs from the
+left to the middle. On the home page scrolling locks one section at a time and
+the wheel turns a handle for each. Project and blog pages scroll normally, and
+page changes go through Astro's ClientRouter so the wheel stays put. Four theme
+modes, with Adaptive (by the visitor's clock) as the default. Sound is off
+until chosen. Without JavaScript or in print it is an ordinary page, and reduced
+motion makes changes instant. The reasoning is DECISIONS.md #65.
 
 ## Architecture
 
@@ -18,7 +28,7 @@ using it: for a DevOps portfolio, the deployment is half the pitch.
                        (ACM us-east-1)|
                                       +-->  Lambda Function URL   <- chatbot
                                               |-- Claude Haiku 4.5
-                                              |-- DynamoDB (per-IP rate limit)
+                                              |-- DynamoDB (question limits, daily cap)
                                               +-- S3: corpus.json (cold-start fetch)
                                     |
                        access logs --+-->  S3 (90-day lifecycle) -> Athena on demand
@@ -35,7 +45,7 @@ hosted zone would have been ceremony.
 | [`site/`](site/) | Astro site — pages, components, design tokens, content |
 | [`lambda/`](lambda/) | Chatbot handler (M5) |
 | [`infra/`](infra/) | Terraform — `modules/{site,chatbot,dns,observability}` + root |
-| [`scripts/`](scripts/) | ASCII-portrait generator, chatbot corpus builder |
+| [`scripts/`](scripts/) | Chatbot corpus builder, preview card generator, offline Lambda tests, ASCII-portrait generator |
 | [`docs/adr/`](docs/adr/) | Six architecture decision records |
 | [`.github/workflows/`](.github/workflows/) | Three path-filtered pipelines |
 
@@ -73,7 +83,7 @@ gitleaks detect --config .gitleaks.toml --redact --verbose
 
 ## Why anything here is the way it is
 
-- [`DECISIONS.md`](DECISIONS.md) — all 45 decisions, chronological, with the
+- [`DECISIONS.md`](DECISIONS.md): all 65 decisions, chronological, with the
   reasoning and the rejected alternatives. Written for me.
 - [`docs/adr/`](docs/adr/) — six short ADRs. Written for someone reading this
   before an interview.
