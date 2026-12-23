@@ -326,12 +326,12 @@ hr {
 
 /* On narrow reading pages the wheel steps out, so there it does fade. */
 @media (max-width: 1023px) {
-  html:not([data-relight])::view-transition-old(wheel) {
+  html:not([data-relight], [data-rift])::view-transition-old(wheel) {
     display: block;
     animation: vt-out 130ms var(--ease-in) both;
   }
 
-  html:not([data-relight])::view-transition-new(wheel) {
+  html:not([data-relight], [data-rift])::view-transition-new(wheel) {
     animation: vt-in 300ms 210ms var(--ease-out) both;
   }
 }
@@ -343,6 +343,124 @@ html[data-relight]::view-transition-old(root) {
 
 html[data-relight]::view-transition-new(root) {
   animation: relight 760ms cubic-bezier(0.5, 0, 0.1, 1) both;
+}
+
+/* ---- the cut (scripts/adapt.ts) ------------------------------------------
+ *
+ * The old and the new picture are the same page. One keeps what is above the
+ * line, the other what is below, and they slip apart over plain red. The page
+ * area is a layer of its own so the wheel stays behind the text. */
+
+html[data-rift] .stage {
+  view-transition-name: stage;
+}
+
+html[data-rift] main [data-astro-transition-scope] {
+  view-transition-name: none !important;
+}
+
+html[data-rift]::view-transition {
+  background: var(--color-dom);
+}
+
+html[data-rift]::view-transition-old(root),
+html[data-rift]::view-transition-old(stage) {
+  clip-path: var(--rift-up);
+  mix-blend-mode: normal;
+  animation: rift-up var(--rift-t) both;
+}
+
+html[data-rift]::view-transition-new(root),
+html[data-rift]::view-transition-new(stage) {
+  clip-path: var(--rift-down);
+  mix-blend-mode: normal;
+  animation: rift-down var(--rift-t) both;
+}
+
+/* A picture ends at the edge of the screen. Slipping sideways would show red
+   there too, so the paper goes on a little further than the page. */
+html[data-rift]::view-transition-old(root),
+html[data-rift]::view-transition-new(root) {
+  outline: 60px solid var(--color-paper);
+  outline-offset: -1px; /* no hairline where the two meet */
+}
+
+html[data-rift]::view-transition-new(nav) {
+  box-shadow: 60px 0 var(--color-paper), -60px 0 var(--color-paper);
+}
+
+html[data-rift]::view-transition-group(bar) {
+  animation: rift-up var(--rift-t) both;
+}
+
+html[data-rift]::view-transition-group(nav) {
+  animation: rift-down var(--rift-t) both;
+}
+
+/* The line starts at the wheel's rim, so the wheel stays in front of it. */
+.rift {
+  position: fixed;
+  left: var(--rift-x);
+  top: var(--rift-y);
+  z-index: 8;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transform: rotate(var(--rift-a));
+}
+
+.rift::before,
+.rift::after {
+  content: '';
+  position: absolute;
+  top: -1.5px;
+  width: 200vmax;
+  height: 3px;
+  background: var(--color-cut);
+}
+
+.rift::before {
+  right: var(--rift-r);
+  transform-origin: 100% 50%;
+}
+
+.rift::after {
+  left: var(--rift-r);
+  transform-origin: 0 50%;
+}
+
+/* Under the wheel once the page is a picture, so both halves end in one straight edge. */
+.rift.whole { --rift-r: 0px !important; }
+
+.rift.out::before,
+.rift.out::after {
+  animation: rift-line 170ms cubic-bezier(0.3, 0, 0.7, 1) both;
+}
+
+.rift.gone::before,
+.rift.gone::after {
+  animation: rift-gone 240ms cubic-bezier(0.4, 0, 0.8, 1) both;
+}
+
+.rift.gone::before { transform-origin: calc(100% - 100vmax) 50%; }
+.rift.gone::after { transform-origin: 100vmax 50%; }
+
+@keyframes rift-line { from { transform: scaleX(0); } }
+@keyframes rift-gone { to { transform: scaleX(0); } }
+
+/* Opens at once, drifts a little while open, shuts hard. */
+@keyframes rift-up {
+  0% { translate: 0 0; animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1); }
+  26% { translate: calc(var(--rift-dx) * 0.94) calc(var(--rift-dy) * 0.94); animation-timing-function: linear; }
+  78% { translate: var(--rift-dx) var(--rift-dy); animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6); }
+  100% { translate: 0 0; }
+}
+
+@keyframes rift-down {
+  0% { translate: 0 0; animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1); }
+  26% { translate: calc(var(--rift-dx) * -0.94) calc(var(--rift-dy) * -0.94); animation-timing-function: linear; }
+  78% { translate: calc(var(--rift-dx) * -1) calc(var(--rift-dy) * -1); animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6); }
+  100% { translate: 0 0; }
 }
 
 @keyframes vt-out { to { opacity: 0; } }

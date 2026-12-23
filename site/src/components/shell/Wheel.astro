@@ -101,6 +101,8 @@ const drawing =
     height: calc(var(--S) * 1.068);
     border-radius: 50%;
     transform: translate(-50%, -50%);
+    touch-action: manipulation; /* quick taps must not zoom the page */
+    -webkit-tap-highlight-color: transparent;
   }
 
   /* The wheel stands in the middle only until the visitor starts to scroll. */

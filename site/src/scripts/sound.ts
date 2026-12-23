@@ -8,7 +8,7 @@
  *   short clips -> ALL -> speakers      ALL is the speaker button
  *   music -> MUS -> ALL                 MUS is the volume slider
  *
- * wheel.mp3   grinds from 0.12 s, falls silent, clunks at 1.68 s
+ * wheel.mp3   grinds from 0.12 s, one clean tooth at 1.32 s, silent, clunks at 1.68 s
  * the voice   words from 0.65 to 2.2 s, silence, a bell at 3.02 s
  * the music   its first hit is at 1.04 s
  */
@@ -85,8 +85,8 @@ export function load(clip: Clip) {
     .then((b) => new OfflineAudioContext(2, 1, 44100).decodeAudioData(b)));
 }
 
-/** Plays a clip and returns a function that fades it out. */
-export async function play(clip: Clip, level: number, from = 0, delay = 0) {
+/** Plays a clip, or `length` seconds of it, and returns a function that fades it out. */
+export async function play(clip: Clip, level: number, from = 0, delay = 0, rate = 1, length?: number) {
   if (!state.on || !wake()) return null;
   try {
     const asked = performance.now();
@@ -98,15 +98,20 @@ export async function play(clip: Clip, level: number, from = 0, delay = 0) {
     await Promise.race([ctx!.resume(), new Promise((r) => setTimeout(r, 250))]);
     // If decoding took a moment, start that much further in, so the clunk
     // still lands with the wheel.
-    const late = clip === 'wheel' && !delay ? Math.min((performance.now() - asked) / 1000, 0.2) : 0;
+    const late = clip === 'wheel' && !delay && !length ? Math.min((performance.now() - asked) / 1000, 0.2) : 0;
     const node = ctx!.createBufferSource();
     const gain = ctx!.createGain();
     const at = ctx!.currentTime + delay;
     node.buffer = buffer;
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(level, at + 0.015);
+    gain.gain.linearRampToValueAtTime(level, at + (length ? 0.004 : 0.015));
+    node.playbackRate.value = rate;
     node.connect(gain).connect(ALL);
-    node.start(at, from + late);
+    if (length) {
+      gain.gain.setValueAtTime(level, at + (length / rate) * 0.6);
+      gain.gain.linearRampToValueAtTime(0, at + length / rate);
+      node.start(at, from, length);
+    } else node.start(at, from + late);
     return () => {
       slide(gain.gain, 0, 0.18);
       setTimeout(() => {
@@ -122,7 +127,17 @@ export async function play(clip: Clip, level: number, from = 0, delay = 0) {
   }
 }
 
+/** One tooth of the wheel, higher as `pitch` goes up. */
+export const tick = (pitch: number, level: number) => play('wheel', level, 1.3, 0, pitch, 0.12);
+/** Only the heavy lock at the end of the clip, `seconds` from now. */
+export const clunk = (seconds: number) => play('wheel', 1, 1.62, Math.max(0, seconds - 0.06));
+
 const loud = () => (state.volume / 100) ** 2 * 1.1;
+
+/** Holds the music's breath without stopping it. */
+export function duck(on: boolean) {
+  if (ctx && wanted) slide(MUS.gain, on ? 0 : loud(), on ? 0.08 : 0.7);
+}
 
 /** Streams, so nothing is downloaded until the visitor has asked for sound. */
 export function music(on: boolean, at?: number) {

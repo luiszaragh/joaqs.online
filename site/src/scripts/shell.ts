@@ -5,15 +5,17 @@
  * visit. What belongs to one page is attached in `arrive`.
  */
 import { sections } from '../data/sections';
+import * as adapt from './adapt';
 import * as opening from './opening';
 import * as sound from './sound';
 import * as stage from './stage';
 import * as theme from './theme';
-import { FULL, ONE, hold, spin, turn } from './wheel';
+import { ONE, hold, spin, turn } from './wheel';
 
 const root = document.documentElement;
 const home = () => root.dataset.page === 'home';
 const turnOnce = () => {
+  adapt.stop();
   hold(0);
   return spin(ONE, 0.8);
 };
@@ -71,6 +73,7 @@ let back = false;
 let moved = false;
 
 document.addEventListener('astro:before-preparation', (e) => {
+  adapt.stop();
   back = (e as Event & { navigationType?: string }).navigationType === 'traverse';
 });
 
@@ -133,6 +136,7 @@ const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
 const elsewhere = (t: EventTarget | null) => (t as Element | null)?.closest?.('[data-chat], input, textarea, select');
 
 document.addEventListener('wheel', (e) => {
+  if (adapt.cutting() && !e.ctrlKey) return e.preventDefault();
   if (!home() || elsewhere(e.target)) return;
   if (opening.playing()) opening.onWheel(e);
   else stage.onWheel(e);
@@ -145,6 +149,7 @@ document.addEventListener('touchstart', (e) => {
 }, { passive: true });
 
 document.addEventListener('touchmove', (e) => {
+  if (adapt.cutting() && e.touches.length === 1) return void (e.cancelable && e.preventDefault());
   if (!home() || elsewhere(e.target) || zoomed()) return;
   if (opening.playing()) opening.onTouchMove(e);
   else stage.onTouchMove(e);
@@ -152,7 +157,13 @@ document.addEventListener('touchmove', (e) => {
 
 document.addEventListener('touchend', () => home() && !opening.playing() && stage.onTouchEnd());
 
+/** A key kept down on the wheel clicks it again and again. */
+let held = false;
+const SCROLLS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'];
+
 document.addEventListener('keydown', (e) => {
+  held = e.repeat;
+  if (adapt.cutting() && SCROLLS.includes(e.key)) return e.preventDefault();
   if (!home() || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || elsewhere(e.target)) return;
   if (opening.playing() ? opening.onKey(e) : stage.onKey(e)) e.preventDefault();
 });
@@ -166,7 +177,8 @@ document.addEventListener('click', (e) => {
   const set = t.closest<HTMLElement>('[data-mode-set]');
   if (set) return theme.choose(set.dataset.modeSet as theme.Mode, turnOnce);
 
-  if (t.closest('.hub')) return void spin(FULL, 1);
+  if (t.closest('.hub')) return adapt.hit(e.timeStamp, held && e.detail === 0);
+  if (t.closest('a, button')) adapt.stop();
 
   const link = t.closest<HTMLAnchorElement>('[data-nav] a, a[href^="/#"]');
   if (link && home() && stage.mounted()) {
@@ -186,6 +198,7 @@ document.addEventListener('click', (e) => {
 // The assistant takes the wheel's place, so on the first screen the name makes
 // room as it does for the first scroll.
 document.addEventListener('chat:toggle', () => {
+  adapt.stop();
   if (home() && root.dataset.asking !== undefined) stage.aside();
 });
 

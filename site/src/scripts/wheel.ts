@@ -45,8 +45,12 @@ let T = 0;
 let timer = 0;
 let rest = 0;
 let locked = 0;
+let spinning = 0;
+let noise: ReturnType<typeof play> | null = null;
 
 export const wheelEl = () => document.querySelector<HTMLElement>('.wheel')!;
+/** The button over the wheel, always exactly where the wheel stands. */
+export const hub = () => document.querySelector<HTMLElement>('.hub')!;
 /** The parts that move together. Set here and not on <html>, which would restyle the whole page. */
 const parts = () => document.querySelectorAll<HTMLElement>('.wheel, .stage, [data-nav]');
 
@@ -84,7 +88,8 @@ export function turn(n: number, how: Turn, level: number) {
     '--L': calm.matches ? '0ms' : `${how.lock * 1000}ms`,
   });
   mark(['turning'], ['locked']);
-  if (level) void play('wheel', level, how.from);
+  spinning = how === FULL ? performance.now() + how.lock * 1000 : 0;
+  if (level) noise = play('wheel', level, how.from);
   timer = window.setTimeout(() => mark(['locked'], ['turning']), how.lock * 1000);
   rest = window.setTimeout(() => vars({ ...REST, '--L': '700ms' }), how.d * 1000 + 40);
 }
@@ -95,6 +100,30 @@ export function spin(how: Turn = FULL, level = 1) {
   hold(how.lock * 1000 + 200);
   turn(how === FULL ? 8 : 1, how, level);
   return how.lock * 1000;
+}
+
+/**
+ * Catches a full spin at the handle it is coming to, and its sound with it.
+ * Returns how much of that handle is still to go, 0 when nothing was spinning.
+ */
+export function halt() {
+  const time = spinning - performance.now();
+  if (time <= 0) return 0;
+  spinning = 0;
+  void noise?.then((quiet) => quiet?.());
+  const wheel = wheelEl();
+  const seen = new DOMMatrix(getComputedStyle(wheel.querySelector('.w-gold svg')!).transform);
+  const nudge = Number(getComputedStyle(wheel).getPropertyValue('--nudge')) || 0;
+  const at = (Math.atan2(seen.b, seen.a) * 180) / Math.PI / 45 - nudge;
+  let left = (((T - at) % 8) + 8) % 8;
+  // A picture of the wheel cannot tell a spin that has barely begun from one
+  // that is nearly over. The clock can.
+  const early = time > FULL.lock * 500;
+  if (early && left < 2) left += 8;
+  if (!early && left > 6) left = 0;
+  const whole = Math.floor(left);
+  T -= whole;
+  return left - whole;
 }
 
 /** The visitor pushing against it: -1 to 1. */

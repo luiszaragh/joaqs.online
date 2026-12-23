@@ -1233,6 +1233,28 @@ certification list and the opening and closing job entries.
 
 ---
 
+### 67. Spamming the wheel (2026-12-23)
+
+Extra clicks on the wheel used to be ignored while it spun, so the people who played with it most got
+nothing back. Now eight fast clicks, one for each handle, are answered: from the third on the wheel
+ticks shorter and harder, locks on the eighth, and one red line cuts the page in two for about a
+second. Then the wheel has adapted, and until a reload it only pushes back.
+
+- **It says nothing about itself.** No hint in the text and no console message. A single click still
+  spins the wheel as before.
+- **The page is split with a view transition that changes nothing.** The browser hands over two
+  pictures of the same page and each keeps one side of the line. The theme change already works this
+  way, so there is no new dependency.
+- **It never holds anyone up.** Following a link, going back, opening the assistant, changing the
+  theme or resizing the window ends it at once. Only scrolling waits, because it would move one half.
+- **Reduced motion gets a line that fades in and out**, and so does a browser without view
+  transitions. The red opens once and never flashes (WCAG 2.3.1).
+- Holding Enter is not spam; pressing it eight times is. The wheel's button no longer zooms the page
+  when it is tapped quickly on a phone.
+- All sound comes from the wheel's own clip.
+
+---
+
 ## Deferred, on the record
 
 - Résumé-source-to-PDF pipeline in CI (#37)

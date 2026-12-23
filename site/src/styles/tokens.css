@@ -185,8 +185,8 @@
   --chat-w: clamp(360px, calc(100vw - var(--col) - 2 * var(--gutter) - 24px), 520px);
 
   /* z-order, the whole list: void 0, wheel 1, page 2, wheel button 3, section
-     list 4, top bar 5, chat 6, opening 7. The wheel rises to 7 in the chat's
-     header. */
+     list 4, top bar 5, chat 6, opening 7, the cut 8. The wheel rises to 7 in
+     the chat's header. */
   --z-chat: 6;
 }
 
