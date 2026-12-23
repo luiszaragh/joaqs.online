@@ -1136,6 +1136,127 @@ different fix from the one this entry is about.
 
 ---
 
+### 65. The wheel redesign: one section per handle, and a new job (2026-12-23)
+Luis asked for a new look built around a gold dharma wheel (Mahoraga) and a red cut (Sukuna):
+minimal at rest, expressive in interaction.
+
+- **The wheel stands at the right and content runs from the left to the middle.** Each section has
+  one of its eight handles, so turning the wheel says where the reader is. The photograph comes off
+  the home page, and the WordPad layout is gone: the side panel and status bar become a top bar and
+  a section list. The commit link and view counter now live in Contact, so the proof that the site
+  is deployed by CI survives the chrome that used to hold it.
+- **Scrolling locks one section at a time**, so each arrives whole beside the wheel. Without
+  JavaScript, or in print, it is a normal page; with reduced motion, sections change instantly.
+  Nothing is readable only if an animation plays.
+- **Four theme modes, Adaptive by default** (light, dark, system, adaptive). Adaptive is morning
+  06:00, day 09:00, evening 18:00, night 21:00 from the visitor's own clock, so there is no location
+  request. Evening is red on the home page and a quiet dark on reading pages, because a long read on
+  saturated red is tiring.
+- **The opening plays once per visit**, behind an Enter button, because browsers allow no sound
+  before a click. Sound stays off until the visitor chooses it.
+- **The music and voice clip are kept out of the repository and the deploy**: they are not Luis's to
+  publish. The wheel sound is Luis's own ElevenLabs clip and carries a credit line.
+- **Page changes use Astro's ClientRouter**, so the wheel, bar and sound carry across pages. It is
+  built into Astro, so no new dependency.
+- **One hover language** everywhere, so hovering means the same thing on every control.
+- **New job, not open to work.** Luis is SRE / DevOps Engineer at Amihan Global Strategies since
+  Nov 2026. The page, the preview card and the chatbot corpus all say so, and the bot is told not to
+  offer Luis to recruiters. A stale "open to roles" line would be read by an employer.
+- **The résumé content is on the site in full**, including education and project highlights, so a
+  reader does not need the PDF. The capstone client is still never named on
+  the site's own pages (#18, #57).
+
+**Replaces:** the chrome of #16 (and the status bar of #23); the positioning and availability line
+of #26 and the "open to work" status of #19; the side panel of #46 and #47, #47's photograph and
+#46's fade-up reveals; #51's sidebar, theme wheel, dotted ground and serif body (so also the face
+in #30); the robot launcher of #51 and #52, now a plain "Ask about me" button; and the certification
+carousel of #51 and #60, now a list. Where #62 says the number sits in the sidebar, it is now in
+Contact. The reasoning in those entries stands as the record of what was tried.
+
+---
+
+### 66. An audit round: spending stop, split pipelines, Astro 7, talking diagrams (2026-12-23)
+
+A review of everything that is internet-facing, followed by the fixes.
+
+**Chatbot**
+
+- **A daily spending stop: 100 model calls per UTC day, from everyone together.** The budget alarm
+  only sends an email, hours late, and the per-address limit does nothing against someone with many
+  addresses. If a limit cannot be checked, the call is refused; the earlier code let it through.
+- Hourly limits use the clock hour in the key. They relied on DynamoDB deleting expired rows, which
+  AWS does within days, not at the hour. An IPv6 /48 also shares a limit of 30.
+- An answer's signature covers every turn before it, so a genuine answer cannot be replayed under
+  another question. Only complete answers are cached, keyed by prompt and model.
+- Questions stay in the logs for 30 days (#12), now with emails and phone numbers removed, and the
+  panel says so where people type.
+
+**Pipelines**
+
+- **Build and publish are separate jobs.** Only publish can ask for AWS credentials, and it installs
+  no packages, so a bad npm package has nothing to steal.
+- Terraform applies from main only. The approver sees the plan first, and the apply stops if a new
+  plan differs from the one shown.
+- A plan only gets a Cloudflare token that can read DNS, and stops without one. It runs a branch's
+  code before anyone has read it, so it never falls back to the token that can edit.
+- The site used to say "no stored cloud keys". That is true for AWS only, so it now says AWS, and
+  names the Cloudflare token as the one secret GitHub stores.
+- The CDN is cleared with one `/*` path instead of #59's list. Lighthouse runs after a deploy.
+- The plan role can no longer read visitor data: access logs, chat logs and table rows.
+- The chatbot's tests run on every pull request (#63 left them unwired), together with a check of
+  published images for photo metadata and an audit of the chatbot's packages.
+- Known gap: the apply role can still create roles, so in effect it is an administrator. A
+  permissions boundary closes that, and needs one apply with administrator credentials.
+
+**Site**
+
+- **Astro 7, with a Content-Security-Policy in two parts.** CloudFront sends what never changes.
+  This is the policy #63 deferred.
+  Each page's meta tag carries the hashes of its inline scripts, written by
+  `site/integrations/csp.mjs` after the build, because Astro's own option does not support
+  ClientRouter. Browsers enforce both, so the header has to allow inline scripts and the meta tag is
+  what stops an injected one. Styles keep `'unsafe-inline'` for style attributes.
+- **Diagrams explain themselves.** Every block is a button with a short note on hover, focus or tap,
+  and the same notes are listed below the drawing. Drawings are data in `diagrams.ts`, and the build
+  fails on a wire to a block that does not exist. The capstone's two network maps are redrawn this
+  way, without the provider's name.
+- **The certification badges turn on a ring.** They slow down as each reaches the front, wait while
+  someone is reading one, and stop with a button (WCAG 2.2.2) or under reduced motion.
+- **The assistant has a column of its own** beside the text, and the wheel moves into its header and
+  turns while an answer is on its way. On a small screen it covers the page instead.
+- Education is no longer listed under Experience. It is one line in About.
+
+**Left as it is:** point-in-time recovery stays off for the state table, because it would keep
+visitor hashes for 35 days; deletion protection guards the view total instead.
+
+**Replaces:** #59's invalidation list;
+#64's drawn text as SVG (labels are HTML now) and its table of DevSecOps stages; and in #65 the plain
+certification list and the opening and closing job entries.
+
+---
+
+### 67. Spamming the wheel (2026-12-23)
+
+Extra clicks on the wheel used to be ignored while it spun, so the people who played with it most got
+nothing back. Now eight fast clicks, one for each handle, are answered: from the third on the wheel
+ticks shorter and harder, locks on the eighth, and one red line cuts the page in two for about a
+second. Then the wheel has adapted, and until a reload it only pushes back.
+
+- **It says nothing about itself.** No hint in the text and no console message. A single click still
+  spins the wheel as before.
+- **The page is split with a view transition that changes nothing.** The browser hands over two
+  pictures of the same page and each keeps one side of the line. The theme change already works this
+  way, so there is no new dependency.
+- **It never holds anyone up.** Following a link, going back, opening the assistant, changing the
+  theme or resizing the window ends it at once. Only scrolling waits, because it would move one half.
+- **Reduced motion gets a line that fades in and out**, and so does a browser without view
+  transitions. The red opens once and never flashes (WCAG 2.3.1).
+- Holding Enter is not spam; pressing it eight times is. The wheel's button no longer zooms the page
+  when it is tapped quickly on a phone.
+- All sound comes from the wheel's own clip.
+
+---
+
 ## Deferred, on the record
 
 - Résumé-source-to-PDF pipeline in CI (#37)

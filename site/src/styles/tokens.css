@@ -1,205 +1,222 @@
-/* Hallmark · macrostructure: Long Document · genre: editorial
- * theme: custom "WordPad" · tone: utilitarian-editorial
- * paper oklch(98.0% 0.0045 78.3) · accent oklch(42.3% 0.1112 255.1) cool
- * display: roman-serif (Source Serif 4) · chrome: mono (IBM Plex Mono)
- * axes: light paper · roman-serif display · cool accent
- * nav: menu bar (masthead) · footer: status bar
- * pre-emit critique: P5 H4 E5 S5 R5 V4
- * contrast: every ink/surface pair verified >= 4.5:1, every ring >= 3:1 (see block below)
+/* Design tokens. DECISIONS.md #65.
  *
- * Source of truth for the design system. DECISIONS.md #16, #23, #30.
- * Page and component CSS references these by name only — no raw colour or
- * font-family literals anywhere downstream.
+ * Five palettes, one vocabulary. <html data-palette> says which one is on:
+ *   morning 06:00  day 09:00  evening 18:00  night 21:00   (Adaptive mode)
+ *   Light = day, Dark = night, System = whichever the device asks for.
+ * `dusk` is the evening for long reading: the home page goes blood red, a page
+ * of text does not (html[data-page='reading']).
+ *
+ * The attribute is set by the inline script in BaseLayout before first paint.
+ * With JavaScript off, the device preference picks day or night.
+ *
+ * No component writes a colour. Text pairs hold 4.5:1 or better in all five.
  */
+
+/* The wheel's two sizes. Wheel.astro divides one by the other, and Firefox does
+   that only with lengths in one unit. A registered length is always in px. */
+@property --S {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --ws {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 
 :root {
   color-scheme: light;
-
-  /* ---- surfaces & ink · light -------------------------------------------
-   * Measured contrast on light:
-   *   ink / paper      17.81      ink   / chrome   15.03
-   *   ink-2 / paper     8.85      accent/ paper     7.91
-   *   ink-3 / paper     5.46      accent/ chrome    6.68
-   *   ink-3 / chrome    4.61      paper / accent    7.91  (title-bar reverse)
-   * ink-3 is the floor: it clears AA on BOTH paper and chrome, because the
-   * status bar puts small text on chrome.
-   * --------------------------------------------------------------------- */
-  --color-paper: oklch(98.0% 0.0045 78.3);        /* #faf8f5 — the page */
-  --color-paper-2: oklch(95.3% 0.0086 84.6);      /* #f2efe9 — surround behind the document */
-  --color-chrome: oklch(92.3% 0.0116 84.6);       /* #e9e5dd — title bar, menu bar, status bar */
-  --color-rule: oklch(85.9% 0.0147 84.6);         /* #d5d0c6 — hairlines, bevels */
-  --color-ink: oklch(17.8% 0 0);                  /* #111111 — body text */
-  --color-ink-2: oklch(39.6% 0.0127 81.8);        /* #4a463f — secondary text */
-  --color-ink-3: oklch(50.8% 0.0167 84.6);        /* #6a655b — metadata, status bar */
-  --color-accent: oklch(42.3% 0.1112 255.1);      /* #1d4e89 — links, active title bar */
-  --color-accent-hover: oklch(35.9% 0.0925 255.0);
-  --color-on-accent: var(--color-paper);
-  --color-focus: var(--color-accent);
-  --color-selection: oklch(42.3% 0.1112 255.1 / 0.18);
-
-  /* DECISIONS.md #51 — the dotted-grid ground. Deliberately far below any
-   * contrast threshold: it is texture, not content, and must never compete
-   * with the text sitting on it. */
-  --color-dot: oklch(17.8% 0 0 / 0.07);
+  --color-paper: oklch(94.5% 0.003 95);
+  --color-paper-2: oklch(91.5% 0.004 95);     /* a raised or inset surface */
+  --color-chrome: var(--color-paper-2);
+  --color-ink: oklch(17% 0.008 30);
+  --color-ink-2: oklch(42% 0.012 40);         /* secondary text */
+  --color-ink-3: var(--color-ink-2);
+  --color-rule: oklch(83% 0.005 90);          /* hairlines */
+  --color-edge: oklch(72% 0.006 90);          /* a stronger line, control borders */
+  --color-cut: oklch(50% 0.195 27);           /* the red stroke; never body text */
+  --color-dom: var(--color-cut);              /* the red that spreads in the opening */
 }
 
-/* System-default dark: applies unless the viewer explicitly chose light.
- * DECISIONS.md #23 — the View menu toggle writes [data-theme] on <html>. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root:not([data-palette]) {
     color-scheme: dark;
-
-    /* Measured contrast on dark:
-     *   ink / paper      15.48      ink   / chrome   13.04
-     *   ink-2 / paper     8.73      accent/ paper     8.08
-     *   ink-3 / paper     6.29      accent/ chrome    6.80
-     *   ink-3 / chrome    5.30                                          */
-    --color-paper: oklch(19.5% 0.0117 99.5);      /* #16150f */
-    --color-paper-2: oklch(22.9% 0.0131 100.6);   /* #1e1d16 */
-    --color-chrome: oklch(26.2% 0.0162 102.2);    /* #26251c */
-    --color-rule: oklch(33.9% 0.0203 99.5);       /* #3a382c */
-    --color-ink: oklch(94.3% 0.0124 91.5);        /* #efece3 */
-    --color-ink-2: oklch(76.7% 0.0203 90.6);      /* #b8b3a5 */
-    --color-ink-3: oklch(67.7% 0.0213 87.5);      /* #9d9789 */
-    --color-accent: oklch(74.4% 0.0969 252.4);    /* #7fb0e8 */
-    --color-accent-hover: oklch(82.0% 0.0800 252.4);
-    --color-on-accent: oklch(19.5% 0.0117 99.5);
-    --color-selection: oklch(74.4% 0.0969 252.4 / 0.24);
-    --color-dot: oklch(94.3% 0.0124 91.5 / 0.07);
+    --color-paper: oklch(13.5% 0.008 25);
+    --color-paper-2: oklch(18.5% 0.01 25);
+    --color-ink: oklch(93% 0.006 70);
+    --color-ink-2: oklch(71% 0.012 50);
+    --color-rule: oklch(27% 0.012 25);
+    --color-edge: oklch(36% 0.014 25);
+    --color-cut: oklch(53% 0.205 27);
   }
 }
 
-/* Explicit choice always wins, in both directions. */
-:root[data-theme='dark'] {
+:root[data-palette='night'] {
   color-scheme: dark;
-  --color-paper: oklch(19.5% 0.0117 99.5);
-  --color-paper-2: oklch(22.9% 0.0131 100.6);
-  --color-chrome: oklch(26.2% 0.0162 102.2);
-  --color-rule: oklch(33.9% 0.0203 99.5);
-  --color-ink: oklch(94.3% 0.0124 91.5);
-  --color-ink-2: oklch(76.7% 0.0203 90.6);
-  --color-ink-3: oklch(67.7% 0.0213 87.5);
-  --color-accent: oklch(74.4% 0.0969 252.4);
-  --color-accent-hover: oklch(82.0% 0.0800 252.4);
-  --color-on-accent: oklch(19.5% 0.0117 99.5);
-  --color-selection: oklch(74.4% 0.0969 252.4 / 0.24);
-  --color-dot: oklch(94.3% 0.0124 91.5 / 0.07);
+  --color-paper: oklch(13.5% 0.008 25);
+  --color-paper-2: oklch(18.5% 0.01 25);
+  --color-ink: oklch(93% 0.006 70);
+  --color-ink-2: oklch(71% 0.012 50);
+  --color-rule: oklch(27% 0.012 25);
+  --color-edge: oklch(36% 0.014 25);
+  --color-cut: oklch(53% 0.205 27);
+}
+
+:root[data-palette='morning'] {
+  --color-paper: oklch(90.5% 0.014 235);
+  --color-paper-2: oklch(87% 0.018 235);
+  --color-ink: oklch(19% 0.02 250);
+  --color-ink-2: oklch(40% 0.024 245);
+  --color-rule: oklch(79.5% 0.02 235);
+  --color-edge: oklch(68% 0.024 235);
+  --color-cut: oklch(48% 0.19 27);
+}
+
+:root[data-palette='evening'] {
+  color-scheme: dark;
+  --color-paper: oklch(40% 0.155 27);
+  --color-paper-2: oklch(35.5% 0.138 27);
+  --color-ink: oklch(96% 0.008 70);
+  --color-ink-2: oklch(88% 0.035 40);
+  --color-rule: oklch(33% 0.13 27);
+  --color-edge: oklch(27% 0.105 27);
+  --color-cut: oklch(96% 0.008 70);
+  --color-dom: oklch(27% 0.105 27);
+}
+
+/* Evening, on a page made for reading. */
+:root[data-palette='evening'][data-page='reading'] {
+  --color-paper: oklch(22% 0.045 25);
+  --color-paper-2: oklch(26.5% 0.052 25);
+  --color-ink: oklch(94% 0.012 60);
+  --color-ink-2: oklch(75% 0.025 45);
+  --color-rule: oklch(33% 0.06 25);
+  --color-edge: oklch(42% 0.07 25);
+  --color-cut: oklch(60% 0.2 27);
 }
 
 :root {
-  /* ---- type -------------------------------------------------------------
-   * DECISIONS.md #30 — Source Serif 4 body, IBM Plex Mono chrome, both
-   * self-hosted and Latin-subset. The @font-face blocks land in M3 alongside
-   * the subset .woff2 files in public/fonts/. Until then these stacks fall
-   * through to the platform serif/mono, which is a real fallback, not a stub.
-   * Display is the body face — this is a document, not a poster. All headings
-   * are roman; emphasis is carried by weight and the accent, never italic.
-   * --------------------------------------------------------------------- */
-  --font-body: 'Source Serif 4', 'Source Serif Pro', Georgia, Cambria, 'Times New Roman', serif;
-  --font-chrome: 'IBM Plex Mono', ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+  /* The wheel's gold, the same in every light. */
+  --gold: #e6ae3c;
+  --gold-hi: #fff0b8;
+  --gold-lo: #8f5a14;
+  --gold-line: #241303;
+
+  /* Names older components still use. */
+  --color-accent: var(--color-ink);
+  --color-accent-hover: var(--color-ink);
+  --color-on-accent: var(--color-paper);
+  --color-focus: var(--color-ink);
+  --color-selection: color-mix(in oklab, var(--gold) 45%, transparent);
+
+  /* One family. Barlow is the design's face and is not in the repository yet:
+     drop its woff2 files into public/fonts and declare them in fonts.css.
+     Until then Windows shows Bahnschrift, Apple devices DIN, the rest a
+     condensed system face. */
+  --font-body: Barlow, Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', system-ui, sans-serif;
   --font-display: var(--font-body);
+  --font-chrome: var(--font-body);
+  --font-chat: var(--font-body);
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
 
-  --text-2xs: 0.75rem;      /* 12 — status bar */
-  --text-xs: 0.8125rem;     /* 13 — menu bar, captions */
-  --text-sm: 0.9375rem;     /* 15 */
-  --text-base: 1.0625rem;   /* 17 — serif body copy */
-  --text-lg: 1.25rem;       /* 20 */
-  --text-xl: 1.5rem;        /* 24 */
-  --text-2xl: 1.875rem;     /* 30 */
-  --text-3xl: 2.375rem;     /* 38 */
-  --text-display-s: clamp(2rem, 1.45rem + 2.4vw, 3.25rem);
-  --text-display: clamp(2.5rem, 1.7rem + 3.6vw, 4.25rem);
+  --text-2xs: 0.8125rem;
+  --text-xs: 0.875rem;
+  --text-sm: 1rem;
+  --text-base: 1.125rem;
+  --text-lg: 1.3125rem;
+  --text-xl: 1.625rem;
+  --text-2xl: 2.125rem;
+  --text-3xl: 2.75rem;
+  --text-display-s: clamp(2.5rem, 1.6rem + 3.4vw, 4.25rem);
+  --text-display: clamp(3.125rem, min(7.4vw, 13dvh), 6.5rem);
 
-  --weight-regular: 400;
+  --weight-regular: 350;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
 
-  --leading-tight: 1.12;
+  --leading-tight: 1.05;
   --leading-snug: 1.3;
-  --leading-normal: 1.6;
-  --leading-loose: 1.75;
-
-  --tracking-tight: -0.011em;
+  --leading-normal: 1.55;
+  --leading-loose: 1.65;
+  --tracking-tight: -0.012em;
   --tracking-normal: 0;
-  --tracking-wide: 0.06em;   /* mono chrome labels */
+  --tracking-wide: 0;
 
-  --measure: 68ch;
-  --measure-narrow: 56ch;
+  --measure: 66ch;
+  --measure-narrow: 54ch;
 
-  /* ---- space · 4pt scale ---------------------------------------------- */
-  --space-3xs: 0.25rem;   /*  4 */
-  --space-2xs: 0.5rem;    /*  8 */
-  --space-xs: 0.75rem;    /* 12 */
-  --space-sm: 1rem;       /* 16 */
-  --space-md: 1.5rem;     /* 24 */
-  --space-lg: 2.5rem;     /* 40 */
-  --space-xl: 4rem;       /* 64 */
-  --space-2xl: 6rem;      /* 96 */
-  --space-3xl: 9rem;      /* 144 */
+  --space-3xs: 0.25rem;
+  --space-2xs: 0.5rem;
+  --space-xs: 0.75rem;
+  --space-sm: 1rem;
+  --space-md: 1.5rem;
+  --space-lg: 2.5rem;
+  --space-xl: 4rem;
+  --space-2xl: 6rem;
+  --space-3xl: 9rem;
 
-  /* ---- rules, radii, edges --------------------------------------------
-   * WordPad-era chrome is bevelled, not shadowed. Radii stay near-square. */
   --rule-hairline: 1px;
   --rule-thick: 2px;
   --radius-none: 0;
-  --radius-sm: 2px;
-  --bevel-raised: inset 0 1px 0 var(--color-paper), inset 0 -1px 0 var(--color-rule);
+  --radius-sm: 0;                /* every corner is square; buttons are cut */
 
-  /* ---- motion ---------------------------------------------------------
-   * Three named easings, no browser default `ease`, no overshoot on UI
-   * state. Only transform and opacity are animated. */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-fast: 120ms;
-  --dur-base: 200ms;
-  --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.5, 0, 1, 0.6);
+  --ease-in-out: cubic-bezier(0.5, 0, 0.1, 1);
+  --dur-fast: 160ms;
+  --dur-base: 260ms;             /* every hover on the site runs at this speed */
+  --dur-slow: 420ms;
 
-  /* ---- layout ---------------------------------------------------------- */
-  --page-max: 46rem;         /* the document column */
-  --page-gutter: var(--space-md);
-  --chrome-height: 2.25rem;
-  --sidebar-width: 14rem;    /* the fixed navigation panel, >=60rem only */
+  /* ---- geometry of the shell ----
+     --S is the wheel's drawing box, --cx/--cy its centre, --col the width text
+     may use beside it. The wheel reaches 0.534 of --S from its centre. */
+  --gutter: 45px;
+  --bar-h: 64px;
+  --nav-h: 56px;
+  --S: min(76dvh, 44vw);
+  --cx: calc(100vw - var(--gutter) - var(--S) * 0.534);
+  --cy: calc(50dvh + 4px);
+  --col: min(760px, calc(100vw - var(--S) * 1.068 - 130px));
 
-  /* ---- the assistant's corner -----------------------------------------
-   * The robot and the chat panel are separate components that must appear
-   * to be one object: the panel grows out of the robot and sits directly on
-   * top of it. Both position from these three values, so the panel cannot
-   * drift off the button it is supposed to have come from. DECISIONS.md #52.
-   */
-  --launcher-inset-x: var(--space-sm);
-  --launcher-inset-y: calc(var(--chrome-height) + var(--space-sm));
-  --launcher-size: 3.25rem;
+  /* The assistant takes the room beside the text. */
+  --chat-w: clamp(360px, calc(100vw - var(--col) - 2 * var(--gutter) - 24px), 520px);
 
-  /* ---- the assistant's thread (DECISIONS.md #54) -----------------------
-   * Messenger's shape in this site's palette. The bubble colours are
-   * ALIASES of tokens defined above, never new values — so dark mode is
-   * already handled and the contrast pairs measured at the top of this file
-   * (ink/chrome 15.03, accent/paper 7.91) are the ones actually in play.
-   *
-   * --radius-bubble knowingly departs from "radii stay near-square" a few
-   * lines up. That rule is about chrome — title bars, buttons, the status
-   * bar — and a chat bubble is not chrome. A 2px message bubble does not
-   * read as a message.
-   *
-   * --font-chat is a system stack, so it costs no download: #30 self-hosts
-   * exactly two faces and this adds no third. It is scoped to the panel.
-   */
-  --font-chat: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  --radius-bubble: 1.125rem; /* 18px — the messenger pill */
-  --radius-bubble-tight: 0.25rem; /* 4px — the squared inner corner of a stack */
-
-  --color-bubble-in: var(--color-chrome);
-  --color-bubble-in-ink: var(--color-ink);
-  --color-bubble-out: var(--color-accent);
-  --color-bubble-out-ink: var(--color-on-accent);
+  /* z-order, the whole list: void 0, wheel 1, page 2, wheel button 3, section
+     list 4, top bar 5, chat 6, opening 7, the cut 8. The wheel rises to 7 in
+     the chat's header. */
+  --z-chat: 6;
 }
 
-/* The robot shrinks on phones; the panel above it has to move down with it,
- * which is the whole reason this is a token rather than two literals. */
-@media (max-width: 34rem) {
+@media (max-width: 1239px) {
   :root {
-    --launcher-size: 3rem;
+    --S: min(64vw, 76dvh);
+    --cx: 100vw;
+    --col: min(660px, calc(100vw - var(--S) * 0.534 - 76px));
+  }
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --gutter: 28px;
+    --col: min(620px, calc(100vw - var(--S) * 0.534 - 58px));
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --gutter: 18px;
+    --S: min(112vw, 52dvh);
+    --cx: 80vw;
+    --cy: calc(100dvh - 16px);
+    --col: 100%;
+    --chat-w: 100vw;
+  }
+
+  /* The home bar carries the time of day on a second line. */
+  [data-page='home'] {
+    --bar-h: 84px;
   }
 }

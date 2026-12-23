@@ -19,7 +19,7 @@
  * .nvmrc pins 24). No build step, no duplicated copy of the data.
  */
 
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,10 +27,25 @@ const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = resolve(here, '../../site');
 const outFile = resolve(siteRoot, 'public/corpus.json');
 
-const { profile, experience, projects, skills } = await import(
+const { profile, experience, education, projects, skills } = await import(
   new URL('../../site/src/data/profile.ts', import.meta.url).href
 );
 const { posts } = await import(new URL('../../site/src/data/posts.ts', import.meta.url).href);
+
+const currentJob = experience.find((job) => job.end === 'Present');
+
+// DECISIONS.md #65 - stated as a field and as a sentence, so the model cannot
+// read silence as "available" and offer Luis to a recruiter.
+const employment = {
+  openToWork: profile.openToWork,
+  currentJob: currentJob
+    ? `${currentJob.role} at ${currentJob.org}, ${currentJob.start} to ${currentJob.end}`
+    : null,
+  note: profile.openToWork
+    ? `Luis is open to new roles. Contact: ${profile.email}.`
+    : 'Luis is NOT open to work and is NOT looking for a new role. ' +
+      `Send other enquiries to ${profile.email}.`,
+};
 
 // Only what the bot should be able to say. Deliberately NOT a dump of the
 // whole module: anything added to profile.ts later has to be listed here to
@@ -48,37 +63,52 @@ const corpus = {
     role: profile.role,
     availability: profile.availability,
     location: `${profile.location.city}, ${profile.location.region}`,
-    arrangements: profile.location.arrangements,
     education: profile.level,
     intro: profile.intro,
     email: profile.email,
     links: profile.links,
   },
 
+  employment,
+
   certifications: {
-    earned: profile.certifications.earned.map((c) => `${c.code} — ${c.name}`),
-    inProgress: profile.certifications.inProgress.map((c) => `${c.code} — ${c.name}`),
+    earned: profile.certifications.earned.map((c) => `${c.code}: ${c.name}`),
+    inProgress: profile.certifications.inProgress.map((c) => `${c.code}: ${c.name}`),
   },
 
   experience: experience.map((role) => ({
     role: role.role,
     org: role.org,
     kind: role.kind,
-    period: `${role.start} – ${role.end} (${role.duration})`,
+    period: `${role.start} to ${role.end}`,
     location: role.location,
     highlights: role.bullets,
+  })),
+
+  // The capstone client is never named; the data file already describes it.
+  education: education.map((entry) => ({
+    school: entry.school,
+    degree: entry.degree,
+    period: `${entry.start} to ${entry.end}`,
+    location: entry.location,
+    capstone: {
+      title: entry.capstone.title,
+      role: entry.capstone.role,
+      highlights: entry.capstone.bullets,
+    },
   })),
 
   projects: projects.map((project) => ({
     title: project.title,
     status: project.status,
-    // The status note is what keeps the bot honest about unfinished work —
-    // without it, a "rework" project reads to the model as a shipped one.
-    statusNote: project.statusNote ?? null,
     summary: project.summary,
     stack: project.stack,
     repo: project.repo,
-    url: project.status === 'live' ? `/projects/${project.slug}` : null,
+    highlights: project.highlights,
+    // Only when the page exists, so the bot never hands out a dead link.
+    url: existsSync(resolve(siteRoot, `src/pages/projects/${project.slug}.astro`))
+      ? `/projects/${project.slug}`
+      : null,
   })),
 
   skills: skills.map((group) => ({ group: group.group, items: group.items })),
@@ -87,7 +117,8 @@ const corpus = {
     title: post.title,
     status: post.status,
     summary: post.summary,
-    url: `/blog/${post.slug}`,
+    // A planned post has no page yet.
+    url: post.status === 'published' ? `/blog/${post.slug}` : null,
   })),
 
   // Facts about the site itself. It is the portfolio piece, so "how was this

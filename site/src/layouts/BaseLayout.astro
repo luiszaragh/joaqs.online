@@ -1,35 +1,41 @@
 ---
 import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
+import ChatDialog from '../components/ChatDialog.astro';
+import SectionNav from '../components/shell/SectionNav.astro';
+import TopBar from '../components/shell/TopBar.astro';
+import Wheel from '../components/shell/Wheel.astro';
 import { profile } from '../data/profile';
 
 interface Props {
   title: string;
   description: string;
+  /** 'home' locks one section at a time; 'reading' scrolls like any page. */
+  page: 'home' | 'reading';
+  /** Which entry of the section list this page belongs to. */
+  section?: string;
   /**
    * For pages that must not be indexed and have no canonical address of their
-   * own — the 404 page is the only one. Its URL is whatever the visitor
+   * own. The 404 page is the only one: its URL is whatever the visitor
    * mistyped, so a canonical link there would point at a page that answers 404
-   * by design, which is both wrong for search engines and a broken link to any
-   * checker that follows it.
+   * by design.
    */
   noindex?: boolean;
 }
 
-const { title, description, noindex = false } = Astro.props;
+const { title, description, page, section, noindex = false } = Astro.props;
 
-// DECISIONS.md #25 — every absolute URL derives from Astro.site. There is no
+// DECISIONS.md #25: every absolute URL derives from Astro.site. There is no
 // literal domain in this file, and there must never be one.
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 
-// DECISIONS.md #38 — one static OG image for the whole site, not per-page
-// generation. This link gets pasted into LinkedIn posts and applications, and
-// a link with no preview card looks broken before anyone clicks it.
+// DECISIONS.md #38: one static preview card for the whole site.
 // Regenerate with: node scripts/og/generate.mjs
-const ogImage: string | null = '/og.png';
+const ogImage = new URL('/og.png', Astro.site).href;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-page={page} data-section={section}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -44,166 +50,69 @@ const ogImage: string | null = '/og.png';
     <meta property="og:description" content={description} />
     {!noindex && <meta property="og:url" content={canonical} />}
     <meta property="og:site_name" content={profile.name} />
-    {ogImage && <meta property="og:image" content={new URL(ogImage, Astro.site).href} />}
-    <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
 
-    {/* DECISIONS.md #23 — a document glyph. */}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <ClientRouter />
 
     {/*
-      Both faces are needed above the fold — the serif for the masthead, the
-      mono for the title and menu bars — so the browser should not wait to
-      discover them inside a stylesheet. `crossorigin` is required even though
-      these are same-origin: fonts are always fetched in CORS mode, and without
-      it the preload is discarded and the file downloaded a second time.
-    */}
-    <link
-      rel="preload"
-      href="/fonts/source-serif-4-latin-var.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link
-      rel="preload"
-      href="/fonts/ibm-plex-mono-400-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-
-    {/*
-      Applies the stored theme before first paint so the View-menu toggle
-      (M3) never flashes the wrong palette. Inline and blocking on purpose.
-      No stored value means the OS preference wins, which is what tokens.css
-      already does — so this script only ever writes an explicit choice.
+      Runs before first paint, inline and blocking on purpose, so the wrong
+      colours never flash. Same table as scripts/theme.ts. It also decides
+      whether the opening plays: once per visit, on the home page, when the
+      address does not ask for a section and motion is welcome.
     */}
     <script is:inline>
-      try {
-        const stored = localStorage.getItem('theme');
-        if (stored === 'light' || stored === 'dark') {
-          document.documentElement.dataset.theme = stored;
-        }
-      } catch {
-        /* private mode, blocked storage — the OS preference is a fine default */
-      }
-
-      // Arms the scroll-reveal and letter animations (global.css gates every
-      // hidden initial state on html[data-animate]). Set here, before paint,
-      // and only when motion is welcome. With JavaScript off this never runs,
-      // so nothing is ever hidden for a reader the observer can't reach.
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        document.documentElement.dataset.animate = '';
-      }
+      (function () {
+        var d = document.documentElement;
+        var mode = 'adaptive';
+        try {
+          mode = localStorage.getItem('theme') || mode;
+        } catch (e) {}
+        var h = new Date().getHours();
+        d.dataset.mode = mode;
+        d.dataset.palette =
+          mode === 'light' ? 'day'
+          : mode === 'dark' ? 'night'
+          : mode === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day')
+          : h < 6 || h >= 21 ? 'night' : h < 9 ? 'morning' : h < 18 ? 'day' : 'evening';
+        d.dataset.js = '';
+        if (d.dataset.page !== 'home') return;
+        // If scripts/shell.ts has not arrived in five seconds, stop waiting for
+        // it: no opening, and the plain page instead of the locked one.
+        setTimeout(function () {
+          if (d.dataset.ready !== undefined) return;
+          delete d.dataset.opening;
+          delete d.dataset.js;
+        }, 5000);
+        d.dataset.at = location.hash.length > 1 ? '' : '0';
+        try {
+          // Reloaded or came back in the middle: start there, wheel already aside.
+          var how = performance.getEntriesByType('navigation')[0];
+          if (how && (how.type === 'reload' || how.type === 'back_forward') && +sessionStorage.getItem('section') > 0)
+            d.dataset.at = '';
+          if (!d.dataset.at) d.dataset.aside = '';
+          if (
+            d.dataset.at === '0' &&
+            !sessionStorage.getItem('entered') &&
+            !matchMedia('(prefers-reduced-motion: reduce)').matches
+          )
+            d.dataset.opening = 'gate';
+        } catch (e) {}
+      })();
     </script>
   </head>
 
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
+    <TopBar />
+    <Wheel />
     <slot />
+    <SectionNav current={page === 'home' ? 'top' : section} />
+    <div transition:persist="chat"><ChatDialog /></div>
 
     <script>
-      // One observer reveals everything marked data-reveal, once, the first
-      // time it enters the viewport. Elements already on screen at load are
-      // revealed by the observer's initial callback, so the top of the page
-      // animates in immediately.
-      const revealables = document.querySelectorAll<HTMLElement>('[data-reveal]');
-
-      if (document.documentElement.dataset.animate !== undefined && revealables.length > 0) {
-        const observer = new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              if (!entry.isIntersecting) continue;
-              entry.target.classList.add('in');
-              observer.unobserve(entry.target);
-            }
-          },
-          // Fire a little before the element's top edge would demand it, so
-          // the animation is already moving as the reader arrives.
-          { threshold: 0.12, rootMargin: '0px 0px -8% 0px' },
-        );
-
-        const arm = () => {
-          for (const el of revealables) observer.observe(el);
-        };
-        arm();
-
-        // DECISIONS.md #51 — the animations replay on back/forward. The
-        // back/forward cache restores this page exactly as it was left, .in
-        // classes and all, so returning from /blog/ showed a finished page
-        // with nothing to fade. `pageshow` with `persisted` is the one signal
-        // that a restore (not a load) just happened: strip the classes and
-        // re-observe, and whatever is on screen fades in again.
-        window.addEventListener('pageshow', (event) => {
-          if (!event.persisted) return;
-          for (const el of revealables) el.classList.remove('in');
-          arm();
-        });
-      } else {
-        // Reduced motion or no observer targets: make sure nothing marked
-        // stays at its hidden initial state.
-        for (const el of revealables) el.classList.add('in');
-      }
-
-      // --- section links that leave no fragment behind (DECISIONS.md #56) ---
-      //
-      // The links stay real anchors in the markup (/#about, #main). That is
-      // what works with JavaScript off, what a crawler follows, and what lands
-      // correctly when someone opens one from another page. The only thing
-      // that changes is what the address bar is left holding afterwards:
-      // nothing.
-      //
-      // The scroll happens here rather than in the browser's fragment
-      // navigation, so the hash never has to enter the URL to begin with.
-
-      /** The element a link points at — but only when it is on THIS page. */
-      function samePageTarget(link: HTMLAnchorElement) {
-        if (link.target && link.target !== '_self') return null;
-        const url = new URL(link.href);
-        if (url.origin !== location.origin) return null;
-        // A different path is a real navigation, not a jump. Let it happen.
-        if (url.pathname !== location.pathname) return null;
-        if (url.hash.length < 2) return null;
-        return document.getElementById(decodeURIComponent(url.hash.slice(1)));
-      }
-
-      document.addEventListener('click', (event) => {
-        // Modified clicks mean "new tab", "new window", "save link as". Those
-        // need a real href to act on, so they are left entirely alone.
-        if (event.defaultPrevented || event.button !== 0) return;
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-
-        const link = (event.target as Element | null)?.closest?.('a[href]');
-        if (!(link instanceof HTMLAnchorElement)) return;
-
-        const target = samePageTarget(link);
-        if (!target) return;
-
-        event.preventDefault();
-        // 'auto' defers to scroll-behavior in global.css, which is smooth by
-        // default and forced back to auto by the reduced-motion block. One
-        // place decides how this page scrolls.
-        target.scrollIntoView({ behavior: 'auto', block: 'start' });
-
-        // Scrolling does not move focus, so a reader who used the skip link or
-        // the panel would carry on tabbing from wherever they already were.
-        // Make the landing place focusable just long enough to receive it.
-        target.setAttribute('tabindex', '-1');
-        target.focus({ preventScroll: true });
-        target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
-      });
-
-      // An arrival that already carries a fragment — a shared link, or one of
-      // the panel's root-anchored links followed from /blog — is honoured and
-      // then tidied away. replaceState rather than pushState: cleaning the
-      // address bar must not cost the reader a press of the back button.
-      if (location.hash.length > 1) {
-        const landing = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-        history.replaceState(null, '', location.pathname + location.search);
-        // 'instant', not 'auto': this is where the reader asked to arrive, so
-        // it should already be there rather than animating from the top.
-        landing?.scrollIntoView({ behavior: 'instant', block: 'start' });
-      }
+      import '../scripts/shell';
     </script>
   </body>
 </html>

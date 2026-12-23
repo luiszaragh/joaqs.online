@@ -1,0 +1,148 @@
+---
+import DocumentLayout from '../../layouts/DocumentLayout.astro';
+import ProjectHead from './_ProjectHead.astro';
+import OtherProjects from './_OtherProjects.astro';
+import { productionStack } from '../../data/diagrams';
+import { projects } from '../../data/profile';
+import Diagram from '../../components/Diagram.astro';
+
+// The four highlights open the four sections word for word, so every number on
+// this page comes from profile.ts. The rest is taken from infra/, the workflows
+// and DECISIONS.md #13, #49, #50, #55 and #62.
+
+const project = projects.find((p) => p.slug === 'joaqs-online')!;
+const [infrastructure, access, pipeline, chatbot] = project.highlights;
+
+const modules = [
+  ['site', 'The ACM certificate, the private S3 bucket, Origin Access Control and the CloudFront distribution.'],
+  ['dns', 'The Cloudflare records that point the domain at CloudFront. DNS only, never proxied, so the access logs record visitors and not Cloudflare’s own servers.'],
+  ['cicd', 'GitHub’s OIDC provider in IAM, and the roles the workflows may assume.'],
+  ['chatbot', 'The Lambda function, its Function URL, its DynamoDB table and its execution role.'],
+  ['observability', 'The budget alarm, its SNS topic and the access logs.'],
+];
+---
+
+<DocumentLayout
+  title={`${project.title} - Luis Zara`}
+  description={project.summary}
+  section="projects"
+>
+  <main id="main" class="page prose">
+    <ProjectHead project={project} />
+
+    <section>
+      <h2>Infrastructure</h2>
+      <p>{infrastructure}</p>
+      <Diagram diagram={productionStack} caption="What a visit to this site passes through." />
+      <div class="scroll" tabindex="0" role="group" aria-label="The five Terraform modules">
+        <table>
+          <caption>The five modules, and what each one holds</caption>
+          <tbody>
+            {
+              modules.map(([name, holds]) => (
+                <tr>
+                  <th scope="row">{name}</th>
+                  <td>{holds}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Everything runs in <code>ap-southeast-1</code> by default. The ACM certificate has to live in
+        <code>us-east-1</code>, because CloudFront does not accept one from anywhere else.
+      </p>
+    </section>
+
+    <section>
+      <h2>AWS access without stored keys</h2>
+      <p>{access}</p>
+      <ul>
+        <li>
+          For each run, GitHub signs a short-lived token. AWS checks it and returns temporary
+          credentials for one role. No AWS key is kept on GitHub&rsquo;s side, so there is none to leak
+          or rotate.
+        </li>
+        <li>
+          Each job that touches AWS has its own least-privilege role. The site role can write one
+          bucket and invalidate one distribution. The role that applies Terraform also waits for a
+          person to approve the run.
+        </li>
+        <li>
+          The trust policies name GitHub&rsquo;s immutable owner and repository IDs, so a renamed or
+          recreated repository cannot inherit the access.
+        </li>
+        <li>
+          Cloudflare is the one exception. Its DNS token is stored as an encrypted GitHub secret, never
+          in the code. Pull requests use a token that can only read. The one that can edit is used only
+          by a run from main that a person has approved.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Pipeline and cost</h2>
+      <p>{pipeline}</p>
+      <ul>
+        <li>
+          The deploy workflows are filtered by path, so a typo fix in a blog post never plans the
+          infrastructure.
+        </li>
+        <li>
+          Every third-party action is pinned to a full commit SHA. A tag can be moved to new code, and
+          these jobs hold credentials to a live account.
+        </li>
+        <li>
+          The site deploy refuses to sync an empty build, and it only passes once the live address
+          answers with a 200.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>The chatbot and its cache</h2>
+      <p>{chatbot}</p>
+      <ul>
+        <li>
+          The Lambda calls Claude Haiku 4.5 through Bedrock with its own execution role, so there is no
+          API key anywhere in the stack.
+        </li>
+        <li>
+          The fingerprint covers the site&rsquo;s own content and is part of every cache key. When the
+          content changes, the old answers can no longer be reached, so a cached reply cannot outlive
+          the facts behind it.
+        </li>
+        <li>
+          Only the first question of a conversation is cached, and only on an exact match once case,
+          spaces and closing punctuation are evened out. A near match could return the answer to a
+          different question.
+        </li>
+        <li>
+          Each address gets ten questions an hour. The limiter stores a salted hash of the address,
+          never the address itself.
+        </li>
+        <li>
+          All visitors together get one hundred model calls a day. If that count cannot be checked,
+          the call is refused, because a limit that opens when it breaks is not a limit.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>The full story</h2>
+      <p>
+        <a href="/blog/how-this-site-is-deployed/">How this site is deployed</a> walks through the
+        stack and the pipelines with diagrams, and through what broke on the way. Every decision, with
+        the alternatives that were turned down, is in
+        <a
+          href={`${project.repo}/blob/main/DECISIONS.md`}
+          target="_blank"
+          rel="noopener noreferrer">DECISIONS.md</a
+        >.
+      </p>
+    </section>
+
+    <OtherProjects current={project.slug} />
+  </main>
+</DocumentLayout>

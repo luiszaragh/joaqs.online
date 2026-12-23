@@ -13,8 +13,10 @@ Two providers (`aws`, `cloudflare`) managing one cross-vendor stack.
       modules/
         site/            ACM cert + DNS validation, S3, OAC, router fn, CloudFront
         dns/             apex + www records -> CloudFront, grey cloud
-        observability/   budget alarm + SNS
+        observability/   budget alarm + SNS, access-log bucket (us-east-1)
         chatbot/         Lambda + Function URL, rate-limit table, exec role
+        alerts/          alarms on the chatbot, mailed through SNS
+        cicd/            GitHub OIDC trust, one role per workflow
 
 ## Before the first run
 
@@ -105,20 +107,13 @@ aws cloudtrail lookup-events `
 `userIdentity.principalId` in the returned event contains the verbatim subject
 claim. Compare that against the trust policy and the mismatch is right there.
 
-## Still to come
+## After the first apply of `modules/alerts`
 
-- **M2** — OIDC provider and one least-privilege deploy role per workflow. The
-  outputs in `outputs.tf` exist so those policies can name exact ARNs rather
-  than `*`.
-- **M4** — `infra.yml`: `plan` on PR as a comment, `apply` on main behind an
-  Environment approval, with tflint and checkov as blocking gates.
-- ~~**M5** — `modules/chatbot`.~~ Done: Lambda behind an OAC-signed Function
-  URL on `/api/*`, DynamoDB rate limiting, and Bedrock called with the
-  function's own role — no API key in the stack. See ADR-0003, DECISIONS.md #49.
-- **M6** — CloudFront standard access logs to S3 with a 90-day lifecycle, and
-  Athena. Deliberately not built yet: it would mean paying to store logs nobody
-  is reading. This is also the one checkov finding on the site bucket
-  (`S3 access logging`) that is a known deferral rather than an oversight.
+AWS mails a link titled "Subscription Confirmation" to `var.budget_alert_email`.
+Until somebody clicks it the alarms change state and nobody hears about it.
+
+If that apply stops on `cloudwatch:PutMetricAlarm`, run it again: the pipeline's
+role was given the permission seconds earlier, and IAM had not caught up.
 
 ## Provider versions
 
@@ -128,7 +123,14 @@ claim. Compare that against the trust policy and the mismatch is right there.
 resolves, and `.terraform.lock.hcl` pins the exact builds.
 
 Written this way on purpose: a `~>` in a child module would have to be edited
-in all five the day the root moves to a new major, and a module whose ceiling
+in every one the day the root moves to a new major, and a module whose ceiling
 disagrees with its caller's is an error rather than a warning. A floor states
 what the module needs without constraining what the caller may use — which is
 also what `tflint`'s `terraform_required_providers` rule is asking for.
+
+To raise them: `terraform init -upgrade`, then record the checksums for both the
+laptop and the CI runner, so that `init` leaves the lock file alone on either.
+
+```powershell
+terraform providers lock -platform=windows_amd64 -platform=linux_amd64
+```

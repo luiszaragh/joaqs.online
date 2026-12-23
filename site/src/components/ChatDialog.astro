@@ -1,212 +1,136 @@
 ---
 import { profile } from '../data/profile';
 
-// The AI assistant. DECISIONS.md #11, #12, #20, #46/#48, #52.
+// The AI assistant. DECISIONS.md #11, #12, #20, #52, #63.
 //
-// This renders the panel and its behaviour, once per page, mounted from
-// DocumentLayout. The button that opens it lives in ChatLauncher and is bound
-// by attribute — any `[data-chat-open]` works, so a second trigger can be
-// added anywhere without touching this file.
+// Rendered once by DocumentLayout and kept across page changes, so a
+// conversation goes on while the reader moves around. Any `[data-chat-open]`
+// button opens it and any `[data-chat-ask]` button asks its question.
 //
-// DECISIONS.md #52 — a NON-modal <dialog>, anchored to the robot and scaled
-// out of its corner, the way a messenger chat head expands on Android. The
-// page behind stays lit, scrollable and readable, which is the point: most
-// questions here are about something the reader can see, and a modal that
-// blacks out the page makes them close it to check and lose the thread.
-//
-// What show() does not give us that showModal() did — Escape, click-away and
-// returning focus to the button — is re-implemented in the script below. Focus
-// trapping deliberately is not: a non-modal popup that holds the keyboard
-// hostage is the worse bug of the two.
-//
-// DECISIONS.md #20 — the label is not decoration. Anyone reading an answer
-// needs to know a model wrote it and that it can be wrong, before they act on
-// anything it says about a candidate's qualifications.
+// A NON-modal <dialog>: most questions are about something on the page, so the
+// page stays lit, scrollable and usable behind it. Escape, click-away and
+// returning focus are therefore done by hand in the script. Focus is
+// deliberately not trapped.
+
+const suggestions = [
+  'What certifications does Luis hold?',
+  'What has Luis built with Terraform?',
+  'How is this site deployed?',
+];
 ---
 
 <dialog id="chat-panel" class="chat" data-chat aria-labelledby="chat-title">
-  <header class="chat-head">
-    {/* The same face as the launcher's greeting card, so the panel that opens
-        is visibly the thing that waved. */}
-    <span class="avatar" aria-hidden="true">
-      <svg viewBox="0 0 48 48" width="20" height="20" focusable="false">
-        <rect x="11" y="15" width="26" height="20" rx="6" fill="var(--color-paper)" stroke="var(--color-ink-2)" stroke-width="2" />
-        <circle cx="19" cy="24" r="2.8" fill="var(--color-accent)" />
-        <circle cx="29" cy="24" r="2.8" fill="var(--color-accent)" />
-        <path d="M20 29.5h8" stroke="var(--color-ink-2)" stroke-width="2" stroke-linecap="round" />
-        <line x1="24" y1="10" x2="24" y2="15" stroke="var(--color-ink-2)" stroke-width="2" />
-        <circle cx="24" cy="7.5" r="2.5" fill="var(--color-accent)" />
-      </svg>
-    </span>
-    <div class="who">
+  <header class="head">
+    <div>
       <h2 id="chat-title">Ask about Luis</h2>
-      <p class="disclaimer">AI assistant — it can be wrong.</p>
+      {/* DECISIONS.md #20: anyone reading an answer has to know that a model
+          wrote it, before acting on what it says. */}
+      <p class="chat-note">AI assistant. It can be wrong.</p>
     </div>
-    <button class="chat-close" type="button" data-chat-close aria-label="Close">×</button>
+    <button class="close cut" type="button" data-chat-close>Close</button>
   </header>
 
-  {/* aria-live so a screen reader hears each answer as it arrives; the
-      transcript is a log, which is the role that matches how it is read.
+  <div class="thread" data-chat-thread>
+    {/* Empty on purpose: the script renders the opening message the same way
+        as every other one. aria-live so an answer is read out as it arrives. */}
+    <div class="log" role="log" aria-live="polite" aria-atomic="false" data-chat-log></div>
 
-      DECISIONS.md #54 — every message is a ROW, not a bare paragraph. The
-      avatar has to sit outside the bubble box, which a flat list of <p>
-      cannot express, and the row is also what the grouping selectors match
-      on. */}
-  {/* Empty on purpose: the opening message is rendered through the same
-      cloning path as every other bubble, so it is grouped and styled
-      identically by construction rather than by a second copy of the markup
-      that has to be kept in step. Nothing here is reachable without
-      JavaScript anyway — the panel cannot be opened without it. */}
-  <div class="log" role="log" aria-live="polite" aria-atomic="false" data-chat-log></div>
+    {/* Shown until the first question. A blank chat box is a small exam. */}
+    <ul class="suggestions" aria-label="Suggested questions" data-chat-suggestions>
+      {
+        suggestions.map((question) => (
+          <li>
+            <button class="cut" type="button" data-chat-ask={question}>
+              {question}
+            </button>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
 
-  {/*
-    Message prototypes, cloned by the script.
-
-    These are <template>s rather than document.createElement calls for a
-    specific reason: Astro scopes this component's CSS by stamping a
-    data-astro-cid-* attribute onto elements IT renders, and every selector in
-    the block below carries that attribute. A node built in JavaScript has no
-    such attribute and would silently miss every rule — an unstyled paragraph
-    where a bubble should be. Cloning markup Astro has already stamped is the
-    fix that needs no knowledge of how Astro names that attribute.
-
-    The avatar is inline SVG rather than a data-URI background or a CSS mask
-    because only inline markup can read var(--color-accent) and follow the
-    theme.
-  */}
-  <template data-row-in>
-    <div class="row row--in">
-      <span class="bubble-avatar" aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="16" height="16" focusable="false">
-          <rect x="11" y="15" width="26" height="20" rx="6" fill="var(--color-paper)" stroke="var(--color-ink-2)" stroke-width="2.5" />
-          <circle cx="19" cy="24" r="3" fill="var(--color-accent)" />
-          <circle cx="29" cy="24" r="3" fill="var(--color-accent)" />
-          <path d="M20 29.5h8" stroke="var(--color-ink-2)" stroke-width="2.5" stroke-linecap="round" />
-          <line x1="24" y1="10" x2="24" y2="15" stroke="var(--color-ink-2)" stroke-width="2.5" />
-          <circle cx="24" cy="7.5" r="2.5" fill="var(--color-accent)" />
-        </svg>
-      </span>
-      <p class="msg msg--bot"></p>
-    </div>
+  {/* Cloned by the script. Astro scopes this file's CSS with an attribute it
+      stamps on markup it renders, so a node made with createElement would
+      come out unstyled. */}
+  <template data-chat-row="bot">
+    <p class="msg msg--bot"></p>
   </template>
 
-  <template data-row-out>
-    <div class="row row--out">
-      <p class="msg msg--user"></p>
-    </div>
+  <template data-chat-row="user">
+    <p class="msg msg--user"></p>
   </template>
 
-  {/* Dropped into an incoming bubble to make it the typing indicator. The
-      word survives as visually-hidden text because the log is aria-live and
-      three animated dots announce nothing. */}
-  <template data-typing-dots>
-    <span class="visually-hidden">Thinking…</span><i></i><i></i><i></i>
+  <template data-chat-row="thinking">
+    <p class="msg msg--bot msg--thinking">Thinking</p>
   </template>
 
   <div class="foot">
-    {/* Shown only in the last few questions of the hour. A counter that is
-        always visible turns every message into a countdown; one that appears
-        at three left is a warning, which is what it is for. */}
-    <p class="remaining" data-chat-remaining hidden></p>
+    {/* Only for the last few questions of the hour. A number that is always
+        there turns a conversation into a countdown. */}
+    <p class="chat-note" data-chat-remaining hidden></p>
 
-    <form class="chat-form" data-chat-form>
+    {/* DECISIONS.md #12: questions are logged, so say it where they are typed. */}
+    <p class="chat-note">Questions are kept for 30 days, so leave out private details.</p>
+
+    <form class="composer" data-chat-form>
       <label class="visually-hidden" for="chat-input">Your question</label>
       <input
         id="chat-input"
         type="text"
         name="message"
-        placeholder="Ask a question…"
+        placeholder="Ask a question"
         autocomplete="off"
         maxlength="1000"
         required
         data-chat-input
       />
-      <button type="submit" data-chat-send aria-label="Send">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-          <path
-            d="M4 12h13M11 6l6 6-6 6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
+      <button class="btn" type="submit" data-chat-send>Send</button>
     </form>
 
-    {/* Replaces the composer when the assistant will not answer again. A
-        disabled input with no explanation is a dead end; this always leaves
-        one thing the reader can still do. */}
+    {/* Takes the composer's place when the assistant will not answer again, so
+        there is always one thing left to do. */}
     <div class="closed" data-chat-closed hidden>
-      <div class="closed-actions">
-        <button type="button" data-chat-restart hidden>Start a new conversation</button>
-        <button type="button" class="copy" data-chat-copy-email={profile.email}>
-          <span data-chat-copy-label>Copy Luis's email</span>
-        </button>
-      </div>
+      <button class="btn" type="button" data-chat-restart hidden>Start again</button>
+      <button class="btn" type="button" data-chat-copy-email={profile.email}>
+        <span data-chat-copy-label>Copy Luis’s email</span>
+      </button>
     </div>
   </div>
 </dialog>
 
 <style>
-  /* Anchored to the robot, not to the viewport centre. The three --launcher-*
-     tokens are shared with ChatLauncher, so the panel sits exactly one gap
-     above the button it grew out of and stays there when that button shrinks
-     on phones. */
+  /* It takes the wheel's column, between the two bars, so it never covers the
+     text it is asked about. The wheel moves into its header (Wheel.astro). */
   .chat {
     position: fixed;
-    inset: auto;
-    right: var(--launcher-inset-x);
-    bottom: calc(var(--launcher-inset-y) + var(--launcher-size) + var(--space-2xs));
-    z-index: 36;
+    /* From the left edge, so a page with a scrollbar does not shift it. */
+    inset: var(--bar-h) auto var(--nav-h) calc(100vw - var(--chat-w));
+    z-index: var(--z-chat);
+    flex-direction: column;
+    width: var(--chat-w);
+    max-width: none;
+    height: auto;
+    max-height: none;
     margin: 0;
-
-    width: min(23rem, calc(100vw - 2 * var(--launcher-inset-x)));
-
-    /* The room above the robot, named once so the floor and the ceiling below
-       cannot disagree about it. */
-    --chat-space: calc(
-      100dvh - var(--launcher-inset-y) - var(--launcher-size) - var(--space-md)
-    );
-
-    /* A FLOOR as well as a ceiling. A dialog's height comes from its content,
-       so with only the opening message the panel collapsed to about two lines
-       — a scrollbar's worth of transcript with the newest message clipped at
-       the top, which reads as broken rather than as empty. The floor is capped
-       by the same --chat-space as the ceiling, so it can never exceed it on a
-       short viewport. */
-    min-height: min(21rem, var(--chat-space));
-    /* Never taller than the space above the robot, or it runs off the top. */
-    max-height: min(32rem, var(--chat-space));
-
     padding: 0;
+    overflow: hidden;
     background: var(--color-paper);
     color: var(--color-ink);
-    border: var(--rule-hairline) solid var(--color-rule);
-    border-radius: var(--radius-sm);
-    box-shadow: 0 10px 30px oklch(0% 0 0 / 0.2);
-    overflow: hidden;
+    border: 0;
+    border-left: var(--rule-hairline) solid var(--color-edge);
 
-    /* The panel is a column: fixed header, scrolling log, fixed composer. */
-    flex-direction: column;
-
-    /* Scales out of the robot's corner and collapses back into it. Same
-       origin and easing as the launcher's greeting card, so the two read as
-       one object appearing at two sizes rather than as two popups. */
-    transform-origin: bottom right;
+    /* Shut: the triangle of the open state, folded into the top right corner
+       under the button. Opening sweeps its long side across like a cut. */
     opacity: 0;
-    transform: scale(0.94) translateY(10px);
+    clip-path: polygon(100% 0, 100% 0, 100% 0);
+    pointer-events: none;
 
-    /* `display` is in the list so the panel is still on screen while it
-       shrinks away; without it close() removes it instantly and there is no
-       exit animation to see. transition-behavior is a separate longhand on
-       purpose — an engine that does not know it drops that one declaration
-       and loses the exit animation, rather than invalidating the whole
-       shorthand and losing the fade with it. */
+    /* `display` is listed so the panel stays on screen while it closes.
+       transition-behavior is separate so that a browser without it loses the
+       closing motion only, not the whole declaration. */
     transition:
       opacity var(--dur-base) var(--ease-out),
-      transform var(--dur-base) var(--ease-out),
+      clip-path var(--dur-base) var(--ease-out),
       display var(--dur-base) var(--ease-out);
     transition-behavior: allow-discrete;
   }
@@ -214,619 +138,434 @@ import { profile } from '../data/profile';
   .chat[open] {
     display: flex;
     opacity: 1;
-    transform: none;
+    clip-path: polygon(-110% 0, 100% 0, 100% 210%);
+    pointer-events: auto;
+    /* Its own layer in a page change. Inside the page's snapshot the wheel
+       would be painted over it. */
+    view-transition-name: chat;
   }
 
-  /* The state to animate FROM on the frame the panel is first shown. A
-     transition needs a previous value, and an element that was display:none
-     has none. */
   @starting-style {
     .chat[open] {
       opacity: 0;
-      transform: scale(0.94) translateY(10px);
+      clip-path: polygon(100% 0, 100% 0, 100% 0);
     }
   }
 
-  /* Non-modal dialogs have no ::backdrop, and that is the point: nothing
-     dims, nothing goes inert, the page stays readable underneath. */
+  /* Set while a page is swapped: moving the panel into the new page would
+     otherwise count as opening it again. */
+  .chat[data-still] {
+    transition: none;
+  }
 
-  .chat-head {
+  .head {
     display: flex;
     align-items: center;
-    gap: var(--space-2xs);
-    padding: var(--space-2xs) var(--space-xs);
+    height: 88px;
+    flex: none;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: 0 var(--space-md) 0 104px;
     border-bottom: var(--rule-hairline) solid var(--color-rule);
-    background: var(--color-chrome);
   }
 
-  .avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 1.9rem;
-    height: 1.9rem;
-    background: var(--color-paper);
-    border: var(--rule-hairline) solid var(--color-rule);
-    border-radius: 50%;
-  }
-
-  .who {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .chat-head h2 {
-    font-family: var(--font-chrome);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    line-height: var(--leading-snug);
-  }
-
-  .disclaimer {
-    max-width: none;
-    font-family: var(--font-chrome);
-    font-size: var(--text-2xs);
-    line-height: var(--leading-snug);
-    color: var(--color-ink-3);
-  }
-
-  .chat-close {
-    flex: none;
-    width: 1.5rem;
-    height: 1.5rem;
-    padding: 0;
-    background: none;
-    border: 0;
-    border-radius: var(--radius-sm);
-    color: var(--color-ink-3);
+  .head h2 {
     font-size: var(--text-lg);
-    line-height: 1;
-    cursor: pointer;
+    line-height: var(--leading-snug);
   }
 
-  .chat-close:hover {
-    background: var(--color-paper-2);
-    color: var(--color-ink);
+  .chat-note {
+    color: var(--color-ink-2);
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+  }
+
+  .close {
+    --cut-y: 9px;
+    flex: none;
+    min-height: 44px;
+    color: var(--color-ink-2);
+    font-size: var(--text-sm);
+  }
+
+  .thread {
+    flex: 1;
+    min-height: 0;
+    padding: var(--space-md);
+    overflow-y: auto;
+    /* The page behind is live: a flick past the end must not scroll it. */
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-edge) transparent;
   }
 
   .log {
-    flex: 1;
-    overflow-y: auto;
-    /* The page behind is not inert any more, so a flick that reaches the end
-       of the transcript must stop there rather than scrolling the document
-       out from under the reader. */
-    overscroll-behavior: contain;
-    padding: var(--space-sm);
     display: flex;
     flex-direction: column;
-    /* Tight inside a group — a stack of bubbles from one speaker reads as one
-       utterance, which is the whole point of grouping. */
-    gap: 2px;
-  }
-
-  /* --- rows and grouping (DECISIONS.md #54) ---------------------------------
-     All of the messenger "stack" behaviour comes out of sibling order via
-     :has(), with no grouping state in the script. Baseline 2023, and this file
-     already depends on @starting-style and transition-behavior (Baseline
-     2024), so it raises no support floor. */
-
-  .row {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--space-3xs);
-  }
-
-  .row--in {
-    justify-content: flex-start;
-  }
-
-  .row--out {
-    justify-content: flex-end;
-  }
-
-  /* The real gap only appears when the speaker changes. */
-  .row--in + .row--out,
-  .row--out + .row--in {
-    margin-top: var(--space-2xs);
-  }
-
-  /* The avatar rides the LAST incoming bubble of a group, as in Messenger.
-     Earlier rows keep its width — hidden, not removed — so the whole stack
-     stays on one left edge instead of stepping in and out. */
-  .bubble-avatar {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    background: var(--color-paper-2);
-    border-radius: 50%;
-  }
-
-  .row--in:has(+ .row--in) .bubble-avatar {
-    visibility: hidden;
+    align-items: flex-start;
+    gap: var(--space-2xs);
   }
 
   .msg {
-    max-width: 78%;
-    margin: 0;
-    padding: var(--space-2xs) var(--space-xs);
-    border-radius: var(--radius-bubble);
-    font-family: var(--font-chat);
+    max-width: 86%;
+    padding: 10px 14px;
     font-size: var(--text-sm);
-    line-height: var(--leading-snug);
+    line-height: 1.45;
     white-space: pre-wrap;
-    /* Each bubble arrives the way it would in a messenger thread. Silenced
-       wholesale by the reduced-motion rule in global.css. */
-    animation: msg-in var(--dur-base) var(--ease-out) both;
-  }
-
-  @keyframes msg-in {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
+    overflow-wrap: anywhere;
   }
 
   .msg--bot {
-    background: var(--color-bubble-in);
-    color: var(--color-bubble-in-ink);
+    background: var(--color-paper-2);
   }
 
   .msg--user {
-    background: var(--color-bubble-out);
-    color: var(--color-bubble-out-ink);
+    align-self: flex-end;
+    background: var(--color-ink);
+    color: var(--color-paper);
   }
 
-  /* Square only the corners that face another bubble in the same stack. A
-     lone bubble keeps all four round — the previous one-square-corner rule
-     was a tail without a tail, and Messenger does not draw one. */
-  .row--in:has(+ .row--in) .msg {
-    border-bottom-left-radius: var(--radius-bubble-tight);
+  /* The wheel in the header turns meanwhile: scripts/shell.ts. */
+  .msg--thinking {
+    color: var(--color-ink-2);
   }
 
-  .row--in + .row--in .msg {
-    border-top-left-radius: var(--radius-bubble-tight);
+  .suggestions {
+    margin-top: var(--space-xs);
+    padding: 0;
+    list-style: none;
   }
 
-  .row--out:has(+ .row--out) .msg {
-    border-bottom-right-radius: var(--radius-bubble-tight);
-  }
-
-  .row--out + .row--out .msg {
-    border-top-right-radius: var(--radius-bubble-tight);
-  }
-
-  /* --- typing indicator ----------------------------------------------------
-     Three dots in an incoming bubble, replacing the "Thinking…" text. The
-     word still exists for screen readers (see the markup): an animated
-     ellipsis announces nothing, and this log is aria-live. */
-
-  .msg--typing {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3xs);
-    /* Matches the height of a one-line bubble so the thread does not jump
-       when the dots are swapped for the answer. */
-    padding: var(--space-xs) var(--space-xs);
-  }
-
-  .msg--typing i {
-    width: 0.375rem;
-    height: 0.375rem;
-    background: var(--color-ink-3);
-    border-radius: 50%;
-    animation: dot 1.2s var(--ease-in-out) infinite;
-  }
-
-  .msg--typing i:nth-child(3) {
-    animation-delay: 0.15s;
-  }
-
-  .msg--typing i:nth-child(4) {
-    animation-delay: 0.3s;
-  }
-
-  /* The reduced-motion block in global.css pins iteration-count to 1, so the
-     dots settle at their resting position instead of bouncing. No extra rule
-     is needed here, and that is why 0%/100% is the resting state. */
-  @keyframes dot {
-    0%,
-    60%,
-    100% {
-      opacity: 0.35;
-      transform: none;
-    }
-    30% {
-      opacity: 1;
-      transform: translateY(-3px);
-    }
-  }
-
-  .foot {
+  .suggestions li + li {
     border-top: var(--rule-hairline) solid var(--color-rule);
   }
 
-  .remaining {
-    max-width: none;
-    padding: var(--space-2xs) var(--space-sm) 0;
-    font-family: var(--font-chrome);
-    font-size: var(--text-2xs);
-    color: var(--color-ink-3);
+  .suggestions button {
+    --cut-y: 8px;
+    min-height: 48px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-snug);
+    text-align: left;
   }
 
-  .chat-form {
-    display: flex;
-    align-items: center;
+  .foot {
+    display: grid;
     gap: var(--space-2xs);
-    padding: var(--space-2xs) var(--space-sm) var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    border-top: var(--rule-hairline) solid var(--color-rule);
   }
 
+  .composer,
   .closed {
-    padding: var(--space-xs) var(--space-sm);
-  }
-
-  .closed-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2xs);
+    gap: var(--space-xs);
   }
 
-  .closed-actions button {
-    padding: var(--space-2xs) var(--space-xs);
-    background: var(--color-chrome);
-    color: var(--color-ink);
-    border: var(--rule-hairline) solid var(--color-rule);
-    border-radius: var(--radius-sm);
-    font-family: var(--font-chrome);
-    font-size: var(--text-2xs);
-    cursor: pointer;
+  .composer {
+    flex-wrap: nowrap;
   }
 
-  .closed-actions button:hover {
-    background: var(--color-paper-2);
-    border-color: var(--color-accent);
-    color: var(--color-accent);
+  /* The display values above would win over the hidden attribute. */
+  .foot [hidden] {
+    display: none;
   }
 
-  .chat-form input {
+  .foot .btn {
+    min-height: 44px;
+  }
+
+  .composer .btn:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .composer input {
     flex: 1;
     min-width: 0;
-    padding: var(--space-2xs) var(--space-xs);
-    background: var(--color-paper);
-    color: var(--color-ink);
-    border: var(--rule-hairline) solid var(--color-rule);
-    border-radius: 999px;
-    /* The composer is the same surface as the thread — a serif input under
-       sans bubbles reads as two different applications. */
-    font-family: var(--font-chat);
-    /* NEVER BELOW 16px. iOS Safari zooms the entire page when a focused input
-       is smaller than that, and it does not zoom back out — so tapping the
-       composer magnified the whole site, clipped the carousel, and left the
-       panel looking like a postage stamp inside it. The threshold is the
-       browser's, not a design choice, which is why this is a literal rather
-       than a token: --text-sm is 15px and would silently reintroduce it. */
+    height: 44px;
+    padding: 0 var(--space-xs);
+    background: none;
+    border: var(--rule-hairline) solid var(--color-edge);
+    border-radius: 0;
+    /* Never below 16px: iOS Safari zooms the whole page into a smaller field
+       and does not zoom back out. */
     font-size: max(16px, var(--text-sm));
   }
 
-  /* A round send key rather than the word: at this width "Send" costs a third
-     of the composer, and the arrow is the shape every messenger has trained
-     people to look for. The accessible name is on the button. */
-  .chat-form button {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 2.125rem;
-    height: 2.125rem;
-    padding: 0;
-    background: var(--color-accent);
-    color: var(--color-on-accent);
-    border: 0;
-    border-radius: 50%;
-    cursor: pointer;
-    transition: transform var(--dur-fast) var(--ease-out);
+  .composer input::placeholder {
+    color: var(--color-ink-2);
+    opacity: 1;
   }
 
-  .chat-form button:hover:not(:disabled) {
-    transform: scale(1.08);
+  .composer input:focus-visible {
+    outline-offset: -2px;
   }
 
-  .chat-form button:disabled {
-    opacity: 0.55;
-    cursor: default;
-  }
-
-  /* On a phone the panel spans the gutters and stops short of the robot,
-     which stays visible underneath — tapping it is still the way back out,
-     exactly as a chat head behaves. */
-  @media (max-width: 34rem) {
+  /* Low screens: a phone on its side, a laptop at 200%. It covers both bars. */
+  @media (max-height: 500px) {
     .chat {
-      left: var(--launcher-inset-x);
-      width: auto;
-      /* Taller floor than on desktop. A phone has the room, and a panel that
-         is mostly composer is exactly what looked broken. */
-      min-height: min(24rem, var(--chat-space));
-      max-height: min(30rem, var(--chat-space));
+      top: 0;
+      bottom: 0;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .chat {
+      border-left: 0;
+    }
+
+    .head {
+      height: 72px;
+      padding: 0 var(--gutter) 0 86px;
+    }
+
+    .thread {
+      padding: var(--space-sm) var(--gutter);
+    }
+
+    .foot {
+      padding: var(--space-xs) var(--gutter);
     }
   }
 </style>
 
+<style is:global>
+  /* Shown live through a page change, like the wheel and the bars. */
+  ::view-transition-old(chat) {
+    display: none;
+  }
+
+  ::view-transition-new(chat),
+  ::view-transition-group(chat) {
+    animation: none;
+  }
+</style>
+
 <script>
-  const dialog = document.querySelector<HTMLDialogElement>('[data-chat]');
-  const log = document.querySelector<HTMLElement>('[data-chat-log]');
-  const form = document.querySelector<HTMLFormElement>('[data-chat-form]');
-  const input = document.querySelector<HTMLInputElement>('[data-chat-input]');
-  const send = document.querySelector<HTMLButtonElement>('[data-chat-send]');
-  const closedPanel = document.querySelector<HTMLElement>('[data-chat-closed]');
-  const restart = document.querySelector<HTMLButtonElement>('[data-chat-restart]');
-  const remainingEl = document.querySelector<HTMLElement>('[data-chat-remaining]');
+  // DECISIONS.md #12: 12 turns, the same cap as the server. Here for a clear
+  // message, there because a limit in the browser is only a suggestion.
+  const MAX_TURNS = 12;
+  const OPENING =
+    'Ask me about Luis’s certifications, projects, experience, or how this site is built.';
+  const UNREACHABLE =
+    'The assistant is not reachable right now. Everything it would tell you is on this site.';
 
-  if (dialog && log && form && input && send && closedPanel && restart && remainingEl) {
-    // DECISIONS.md #12 — 12 turns, matching the server's cap. Enforced in both
-    // places: the client for a clear message, the server because a client-side
-    // limit is a suggestion.
-    const MAX_TURNS = 12;
-    const OPENING = 'Ask me about Luis’s certifications, projects, experience, or how this site is built.';
+  // `sig` comes with each answer and is posted back with it. DECISIONS.md #63:
+  // this history lives in the browser, so the server refuses any assistant
+  // turn it did not sign itself.
+  type Turn = { role: 'user' | 'assistant'; content: string; sig?: string };
+  type Row = 'user' | 'bot' | 'thinking';
 
-    const triggers = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-open]'));
+  /**
+   * SHA-256 of the request body, hex, for the `x-amz-content-sha256` header.
+   *
+   * Not optional: /api/* is a Lambda function URL behind CloudFront's Origin
+   * Access Control, and Lambda refuses unsigned payloads, so a POST without
+   * this header is a 403 before the handler runs. It must cover the exact
+   * bytes sent: hash the serialised string and post that same string.
+   *
+   * https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html
+   */
+  async function bodyHash(payload: string): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
 
-    // `sig` rides along on assistant turns and is posted back with them.
-    // DECISIONS.md #63 — the server signs every reply it produces and refuses
-    // any assistant turn it did not sign, because this history lives in the
-    // browser and would otherwise be trivially forgeable.
-    let history: { role: 'user' | 'assistant'; content: string; sig?: string }[] = [];
+  function setUp(dialog: HTMLDialogElement) {
+    const part = <T extends HTMLElement>(name: string) =>
+      dialog.querySelector<T>(`[data-chat-${name}]`)!;
+
+    const thread = part('thread');
+    const log = part('log');
+    const suggestions = part('suggestions');
+    const form = part<HTMLFormElement>('form');
+    const input = part<HTMLInputElement>('input');
+    const send = part<HTMLButtonElement>('send');
+    const closedPanel = part('closed');
+    const restart = part<HTMLButtonElement>('restart');
+    const remainingEl = part('remaining');
+    const copyButton = part<HTMLButtonElement>('copy-email');
+    const copyLabel = part('copy-label');
+
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const hasPointer = window.matchMedia('(hover: hover)');
+
+    let history: Turn[] = [];
     let busy = false;
     let closed = false;
+    let opener: HTMLElement | null = null;
 
-    const rowIn = document.querySelector<HTMLTemplateElement>('[data-row-in]');
-    const rowOut = document.querySelector<HTMLTemplateElement>('[data-row-out]');
-    const typingDots = document.querySelector<HTMLTemplateElement>('[data-typing-dots]');
+    // --- messages ------------------------------------------------------------
 
-    /**
-     * One message row, cloned from its prototype. DECISIONS.md #54.
-     *
-     * Cloned rather than constructed: see the comment on the templates in the
-     * markup. Astro's scoped CSS only matches elements it stamped, so a row
-     * built with createElement would come out as an unstyled paragraph.
-     *
-     * Returns the ROW, not the bubble — callers remove what they are handed,
-     * and removing the bubble alone would leave its avatar behind.
-     *
-     * Nothing here tracks who spoke last. The row carries only its direction;
-     * the stylesheet reads grouping off DOM order with :has().
-     */
-    function row(who: 'user' | 'bot') {
-      const template = who === 'bot' ? rowIn : rowOut;
-      return template!.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    function addRow(kind: Row, text?: string) {
+      const template = dialog.querySelector<HTMLTemplateElement>(`[data-chat-row="${kind}"]`)!;
+      const row = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      // textContent, never innerHTML: this string comes back from a model.
+      if (text !== undefined) row.textContent = text;
+      log.append(row);
+      thread.scrollTop = thread.scrollHeight;
+      // Animated from here because a CSS animation would run again on every
+      // message each time the panel opens or the page changes.
+      if (dialog.open && !calm.matches) {
+        row.animate([{ opacity: 0, transform: 'translateY(6px)' }, {}], {
+          duration: 260,
+          easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        });
+      }
+      return row;
     }
 
-    function append(el: HTMLElement) {
-      log!.append(el);
-      log!.scrollTop = log!.scrollHeight;
-      return el;
-    }
-
-    function bubble(text: string, who: 'user' | 'bot') {
-      const el = row(who);
-      // textContent, never innerHTML: this string comes back from a model and
-      // is rendered into a page that is otherwise entirely static.
-      el.querySelector('.msg')!.textContent = text;
-      return append(el);
-    }
-
-    /** An incoming bubble carrying the three bouncing dots instead of text. */
-    function typingBubble() {
-      const el = row('bot');
-      const msg = el.querySelector('.msg')!;
-      msg.classList.add('msg--typing');
-      msg.append(typingDots!.content.cloneNode(true));
-      return append(el);
-    }
-
-    /**
-     * Closes the composer and offers what is still possible.
-     *
-     * `turn_cap` is the only reason a new conversation helps — the hourly
-     * limit and the monthly budget both survive a reset, so offering "start
-     * over" there would be a button that does nothing.
-     */
-    function close(reason: string) {
-      closed = true;
-      form!.hidden = true;
-      remainingEl!.hidden = true;
-      closedPanel!.hidden = false;
-      restart!.hidden = reason !== 'turn_cap';
-    }
-
-    function reopen() {
-      closed = false;
-      history = [];
-      log!.replaceChildren();
-      bubble(OPENING, 'bot');
-      closedPanel!.hidden = true;
-      form!.hidden = false;
-      input!.disabled = false;
-      send!.disabled = false;
-      input!.focus();
-    }
-
-    /**
-     * SHA-256 of the request body, hex, for the `x-amz-content-sha256` header.
-     *
-     * Not optional, and not a CloudFront detail we could ignore: the /api/*
-     * origin is a Lambda function URL reached through Origin Access Control,
-     * so CloudFront signs each origin request with SigV4 — and **Lambda does
-     * not accept unsigned payloads**. CloudFront folds this header into the
-     * signature it computes, so without it every POST is rejected by the
-     * Lambda service with 403 before the handler runs, and the site's own 404
-     * page comes back in place of an answer.
-     *
-     * https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html
-     *
-     * The hash must cover the exact bytes sent, so the caller hashes the
-     * serialised string and posts that same string — never a re-serialisation,
-     * which could differ by key order or spacing.
-     */
-    async function bodyHash(payload: string): Promise<string> {
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
-      return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-    }
+    /** The wheel turns until the answer is here. */
+    const wait = (on: boolean) =>
+      document.dispatchEvent(new CustomEvent('chat:wait', { detail: on }));
 
     function showRemaining(remaining: unknown) {
-      // Only in the last stretch. A number on screen from the first message
-      // turns a conversation into a countdown.
       if (typeof remaining !== 'number' || remaining > 3) {
-        remainingEl!.hidden = true;
+        remainingEl.hidden = true;
         return;
       }
-      remainingEl!.textContent =
+      remainingEl.textContent =
         remaining <= 0
           ? 'No questions left this hour.'
           : `${remaining} question${remaining === 1 ? '' : 's'} left this hour.`;
-      remainingEl!.hidden = false;
-    }
-
-    // The log ships empty (see the templates in the markup), so the opening
-    // bubble is rendered here — through the same path every other message
-    // takes, which is what guarantees it groups and styles identically.
-    bubble(OPENING, 'bot');
-
-    // --- open and close ----------------------------------------------------
-    //
-    // show(), not showModal(): the panel sits beside the robot with the page
-    // live behind it (#52). Everything showModal() handled for free is below.
-
-    /** The robot is the disclosure control, so it carries the open state. */
-    function expose(isOpen: boolean) {
-      for (const trigger of triggers) trigger.setAttribute('aria-expanded', String(isOpen));
-    }
-
-    function open() {
-      if (dialog!.open) return;
-      dialog!.show();
-      expose(true);
-      // The launcher's greeting card occupies exactly this spot, so it has to
-      // go before the panel lands on top of it. Announced rather than inferred
-      // from a click on the robot: Alt+K and a suggestion button both open the
-      // panel without one, and both used to leave the card stranded underneath.
-      document.dispatchEvent(new CustomEvent('chat:open'));
-      // A reopened panel keeps its transcript, and returning to the top of an
-      // old conversation reads as a bug.
-      log!.scrollTop = log!.scrollHeight;
-      if (!closed) input!.focus();
+      remainingEl.hidden = false;
     }
 
     /**
-     * The transcript and any half-typed question both survive a close, so
-     * there is nothing to lose by closing — which is what makes tapping away
-     * safe rather than punishing.
+     * Ends the conversation and offers what is still possible. Only a full
+     * conversation (`turn_cap`) is helped by starting again: the hourly limit
+     * and the daily budget both outlive a restart.
      */
-    function hide() {
-      if (!dialog!.open) return;
-      // Only pull focus back to the robot if focus was inside the panel.
-      // Closing because the reader clicked something else on the page must not
-      // yank the caret out of whatever they clicked.
-      const hadFocus = dialog!.contains(document.activeElement);
-      dialog!.close();
-      if (hadFocus) triggers[0]?.focus();
+    function end(reason: string) {
+      closed = true;
+      form.hidden = true;
+      remainingEl.hidden = true;
+      closedPanel.hidden = false;
+      restart.hidden = reason !== 'turn_cap' && reason !== 'unavailable';
     }
 
-    function toggle() {
-      if (dialog!.open) hide();
-      else open();
+    function begin() {
+      closed = false;
+      history = [];
+      log.replaceChildren();
+      addRow('bot', OPENING);
+      suggestions.hidden = false;
+      closedPanel.hidden = true;
+      form.hidden = false;
+      send.disabled = false;
     }
 
-    dialog.addEventListener('close', () => expose(false));
+    /** On a touch screen, focus brings up a keyboard that would cover the
+        suggestions or the answer, so there it waits for a tap. */
+    function focusInput() {
+      if (hasPointer.matches) input.focus();
+    }
 
-    // The robot toggles, the way a chat head does — the button that opened the
-    // panel is the button that puts it away.
-    for (const trigger of triggers) trigger.addEventListener('click', toggle);
-    document.querySelector('[data-chat-close]')?.addEventListener('click', () => hide());
-    restart.addEventListener('click', reopen);
+    // --- open and close ------------------------------------------------------
 
-    // Tap away to dismiss. A non-modal dialog gets no backdrop to click, so
-    // the document is the backdrop; the panel and the robot are the two
-    // exceptions — the robot because its own toggle handles it, and running
-    // both would close the panel and immediately reopen it.
-    document.addEventListener('pointerdown', (event) => {
-      if (!dialog!.open) return;
-      const target = event.target as Element | null;
-      if (target?.closest('[data-chat]') || target?.closest('[data-chat-open]')) return;
-      hide();
-    });
+    /** Buttons that open the panel can arrive with a new page, so they are
+        looked up each time. */
+    function expose() {
+      // Styles move the wheel into the header and the page out of the way.
+      if (dialog.open) document.documentElement.dataset.asking = '';
+      else delete document.documentElement.dataset.asking;
+      document.dispatchEvent(new CustomEvent('chat:toggle'));
+      for (const button of document.querySelectorAll('[data-chat-open]')) {
+        button.setAttribute('aria-expanded', String(dialog.open));
+      }
+    }
 
-    // A suggested question from the launcher's popup (#51c): open the panel
-    // and send it, so the visitor gets an answer without typing. Routed
-    // through the form's own submit handler rather than a second copy of the
-    // send logic — one path to the API, one place for it to be wrong.
-    document.addEventListener('chat:ask', (event) => {
-      const question = (event as CustomEvent<{ question?: string }>).detail?.question;
-      if (!question || closed) return;
+    function open(from: HTMLElement | null = null) {
+      // Inert while the opening plays over the page.
+      if (dialog.open || dialog.inert) return;
+      opener = from;
+      dialog.show();
+      expose();
+      if (history.length > 0) thread.scrollTop = thread.scrollHeight;
+      if (!closed) focusInput();
+    }
+
+    /** The conversation and a half-typed question both survive this, which is
+        what makes clicking away safe. */
+    function hide({ returnFocus = true } = {}) {
+      if (!dialog.open) return;
+      const hadFocus = dialog.contains(document.activeElement);
+      dialog.close();
+      expose();
+      if (!returnFocus || !hadFocus) return;
+      const target = opener?.isConnected
+        ? opener
+        : document.querySelector<HTMLElement>('[data-chat-open]');
+      target?.focus();
+    }
+
+    function toggle(from: HTMLElement | null = null) {
+      if (dialog.open) hide();
+      else open(from);
+    }
+
+    /** Goes through the form, so there is one path to the API. */
+    function ask(question: string | undefined) {
+      if (!question || closed || dialog.inert) return;
       open();
-      input!.value = question;
-      form!.requestSubmit();
+      input.value = question;
+      form.requestSubmit();
+    }
+
+    // The home page turns wheel, touch and key input into movement between its
+    // sections. Input meant for the panel must not reach it. Escape and Alt+K
+    // are caught before this, on the way down.
+    for (const type of ['wheel', 'touchstart', 'touchmove', 'keydown']) {
+      dialog.addEventListener(type, (event) => event.stopPropagation(), { passive: true });
+    }
+
+    part('close').addEventListener('click', () => hide());
+
+    restart.addEventListener('click', () => {
+      begin();
+      focusInput();
     });
 
-    // Escape, and Alt+K as advertised on the button. Both are hand-rolled:
-    // only a MODAL dialog closes itself on Escape. Alt rather than Ctrl or
-    // Cmd, because every single-letter Ctrl/Cmd combination is already a
-    // browser command.
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && dialog!.open) {
-        event.preventDefault();
-        hide();
-        return;
-      }
-      if (event.altKey && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        toggle();
-      }
-    });
-
-    // Its own copy button rather than the menu bar's: two elements sharing one
-    // attribute would leave whichever the menu bar's querySelector found first
-    // as the only working one.
-    const copyButton = document.querySelector<HTMLButtonElement>('[data-chat-copy-email]');
-    const copyLabel = document.querySelector<HTMLElement>('[data-chat-copy-label]');
-    copyButton?.addEventListener('click', async () => {
+    copyButton.addEventListener('click', async () => {
       const address = copyButton.dataset.chatCopyEmail ?? '';
+      const label = copyLabel.textContent;
       try {
         await navigator.clipboard.writeText(address);
-        if (copyLabel) {
-          copyLabel.textContent = 'Copied';
-          setTimeout(() => {
-            copyLabel.textContent = 'Copy Luis’s email';
-          }, 1600);
-        }
+        if (label === 'Copied') return;
+        copyLabel.textContent = 'Copied';
+        setTimeout(() => {
+          copyLabel.textContent = label;
+        }, 1600);
       } catch {
-        // Clipboard access can be refused. Showing the address is strictly
-        // better than a button that appears to do nothing.
-        if (copyLabel) copyLabel.textContent = address;
+        // The clipboard can be refused. The address itself is still useful.
+        copyLabel.textContent = address;
       }
     });
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const question = input!.value.trim();
+      const question = input.value.trim();
       if (!question || busy || closed) return;
 
       if (history.length >= MAX_TURNS * 2) {
-        bubble('This conversation has run its length. You can start a fresh one below.', 'bot');
-        close('turn_cap');
+        addRow('bot', 'This conversation has run its length. You can start a fresh one below.');
+        end('turn_cap');
         return;
       }
 
-      bubble(question, 'user');
+      suggestions.hidden = true;
+      addRow('user', question);
       history.push({ role: 'user', content: question });
-      input!.value = '';
+      input.value = '';
 
       busy = true;
-      send!.disabled = true;
-      const pending = typingBubble();
+      wait(true);
+      send.disabled = true;
+      const thinking = addRow('thinking');
 
       try {
-        // One serialisation, hashed and sent. See bodyHash above for why the
-        // header is mandatory rather than belt-and-braces.
         const payload = JSON.stringify({ messages: history });
         const response = await fetch('/api/chat', {
           method: 'POST',
@@ -839,34 +578,118 @@ import { profile } from '../data/profile';
         });
 
         const data = await response.json().catch(() => ({}) as Record<string, unknown>);
-        const answer =
-          typeof data.reply === 'string' && data.reply
-            ? data.reply
-            : 'The assistant is not reachable right now. Everything it would tell you is on this page.';
+        const answer = typeof data.reply === 'string' && data.reply ? data.reply : UNREACHABLE;
 
-        pending.remove();
-        bubble(answer, 'bot');
+        thinking.remove();
+        // The model is told to write plain text and sometimes marks words as bold
+        // anyway. Only what is shown changes: the signature covers the original.
+        addRow('bot', answer.replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '$1'));
 
-        // A stop message is not part of the conversation. Keeping it in the
-        // history would send it back as context on the next turn and teach the
-        // model to talk about its own rate limit.
-        if (data.done) close(typeof data.reason === 'string' ? data.reason : 'unavailable');
-        else {
+        // A stop message is not part of the conversation. Sent back as context
+        // it would teach the model to talk about its own rate limit.
+        if (data.done) end(typeof data.reason === 'string' ? data.reason : 'unavailable');
+        // Only signed answers go back as context. The server refuses a history
+        // with an unsigned one, so storing it would block every later question.
+        else if (typeof data.sig === 'string') {
           history.push({ role: 'assistant', content: answer, sig: data.sig });
           showRemaining(data.remaining);
-        }
+        } else history.pop(); // nor the question it answers, or two would follow each other
       } catch {
-        pending.remove();
-        bubble(
-          'The assistant is not reachable right now. Everything it would tell you is on this page.',
-          'bot',
-        );
-        close('unavailable');
+        thinking.remove();
+        addRow('bot', UNREACHABLE);
+        end('unavailable');
       } finally {
         busy = false;
-        send!.disabled = closed;
-        if (!closed) input!.focus();
+        wait(false);
+        send.disabled = closed;
+        // Back to typing, unless the visitor went on reading the page meanwhile.
+        const at = document.activeElement;
+        if (dialog.open && (at === document.body || dialog.contains(at))) {
+          if (closed) closedPanel.querySelector<HTMLElement>('button:not([hidden]), a[href]')?.focus();
+          else focusInput();
+        }
       }
     });
+
+    begin();
+
+    return { dialog, thread, expose, hide, toggle, ask };
   }
+
+  // --- the page around it ----------------------------------------------------
+  //
+  // This module runs once per visit while pages come and go, so everything
+  // outside the panel is one delegated listener on the document.
+
+  let chat: ReturnType<typeof setUp> | undefined;
+
+  function mount() {
+    const dialog = document.querySelector<HTMLDialogElement>('[data-chat]');
+    if (dialog && dialog !== chat?.dialog) chat = setUp(dialog);
+    chat?.expose();
+  }
+
+  mount();
+
+  document.addEventListener('click', (event) => {
+    const target = event.target as Element | null;
+    const trigger = target?.closest<HTMLElement>('[data-chat-open]');
+    if (trigger) chat?.toggle(trigger);
+    else chat?.ask(target?.closest<HTMLElement>('[data-chat-ask]')?.dataset.chatAsk);
+  });
+
+  document.addEventListener('chat:ask', (event) => {
+    chat?.ask((event as CustomEvent<{ question?: string }>).detail?.question);
+  });
+
+  // With room for both, the panel stands beside the page and stays until it is
+  // closed, so the conversation follows the reader around. On smaller screens it
+  // covers the page, so pressing anything outside it closes it.
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!chat?.dialog.open) return;
+      const target = event.target as Element | null;
+      if (target?.closest('[data-chat], [data-chat-open]')) return;
+      if (window.matchMedia('(min-width: 1180px)').matches) return;
+      chat.hide({ returnFocus: false });
+    },
+    true,
+  );
+
+  // Captured, so they are seen before the panel stops its own keys. Alt because
+  // every single-letter Ctrl or Cmd combination already belongs to the browser.
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Escape' && chat?.dialog.open) {
+        event.preventDefault();
+        event.stopPropagation(); // one press closes one thing
+        chat.hide();
+      } else if (event.altKey && event.code === 'KeyK') {
+        event.preventDefault();
+        chat?.toggle();
+      }
+    },
+    true,
+  );
+
+  // Moving the panel to the new page resets its scroll position and would
+  // replay its opening.
+  let scrolled = 0;
+
+  document.addEventListener('astro:before-swap', () => {
+    if (!chat) return;
+    scrolled = chat.thread.scrollTop;
+    chat.dialog.dataset.still = '';
+  });
+
+  document.addEventListener('astro:after-swap', () => {
+    if (chat) chat.thread.scrollTop = scrolled;
+  });
+
+  document.addEventListener('astro:page-load', () => {
+    mount();
+    delete chat?.dialog.dataset.still;
+  });
 </script>

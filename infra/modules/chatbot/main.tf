@@ -28,14 +28,17 @@ data "aws_region" "current" {}
 # them into two tables would double the resources, the IAM statements and the
 # things to reason about, to separate two rows that behave identically.
 #
+# Since #62 the view counter lives here too, and its total (`views#total`) is
+# the one row that never expires and cannot be rebuilt.
+#
 # On-demand billing: at portfolio traffic this is a few thousand operations a
 # month, inside the free tier, with no capacity to plan.
 resource "aws_dynamodb_table" "chat_state" {
-  # checkov:skip=CKV_AWS_28:Point-in-time recovery protects data you would need
-  # to restore. Every row here is a counter that expires after an hour by
-  # design, or a cached answer rebuilt by asking the question again. Restoring
-  # either would restore nothing of value. PITR would add cost for negative
-  # value.
+  # checkov:skip=CKV_AWS_28:Point-in-time recovery would cost next to nothing at
+  # this size, but it keeps every row for up to 35 days, including the visitor
+  # hashes that are meant to be gone within the hour. The only row worth
+  # restoring is the view total, and deletion protection below covers the
+  # likely way to lose it.
   # checkov:skip=CKV_AWS_119:The table holds salted hashes, integers, and
   # answers assembled from a corpus that is already public on this site. The
   # AWS-owned key DynamoDB encrypts with by default is appropriate for data
@@ -44,6 +47,10 @@ resource "aws_dynamodb_table" "chat_state" {
   name         = "${var.project}-chat-state"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "pk"
+
+  # A rename or a key change makes Terraform replace the table, and the view
+  # total with it. This turns that into a failed apply. Free.
+  deletion_protection_enabled = true
 
   attribute {
     name = "pk"
@@ -155,7 +162,9 @@ resource "aws_lambda_function" "chat" {
   description   = "Answers questions about Luis from the build-time corpus. DECISIONS.md #20."
   role          = aws_iam_role.chat.arn
   handler       = "index.handler"
-  runtime       = "nodejs22.x"
+  # The version in .nvmrc, so the code runs on what CI checked it with. AWS
+  # deprecates nodejs22.x on 2027-05-30 and nodejs24.x on 2028-04-30.
+  runtime       = "nodejs24.x"
   architectures = ["arm64"] # ~20% cheaper per GB-second than x86_64
 
   filename         = data.archive_file.placeholder.output_path

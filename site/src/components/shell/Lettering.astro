@@ -1,0 +1,24 @@
+---
+// The name in original letterforms. "wl" and "wr" are the two words, "one" the
+// whole name on one line for phones. The clip paths split every letter where the
+// blade passes; "ripple" is the disturbance in the reflection.
+---
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<path id="gL" d="M0 0H46V192H98L122 156V200H12V16Z"/>
+<path id="gU" d="M0 0H46V160L62 191H86L102 162V11L90 0H122L111 11V166L90 200H46L12 162V16Z"/>
+<path id="gI" d="M0 0H46V200L12 180V16Z"/>
+<path id="gS" d="M34 0H106V52L84 8H48L40 22V44L112 126V172L86 200H4V146L28 192H70L78 180V160L6 78V28Z"/>
+<path id="gZ" d="M8 0H112L44 192H88L112 146V200H-2L66 8H30L8 50Z"/>
+<path id="gA" fill-rule="evenodd" d="M62 0H78L138 200L97 182L85 142H29L14 200H2ZM32 134H82L56 48Z"/>
+<path id="gR" fill-rule="evenodd" d="M0 0H88L114 24V76L92 101H78L136 200L92 184L46 106V200L12 180V16ZM46 8V93H72L81 82V19L72 8Z"/>
+<g id="wl"><use href="#gL"/><use href="#gU" x="140"/><use href="#gI" x="290"/><use href="#gS" x="356"/></g><g id="wr"><use href="#gZ"/><use href="#gA" x="112"/><use href="#gR" x="264"/><use href="#gA" x="394"/></g>
+<g id="two"><use href="#gL"/><use href="#gU" x="140"/><use href="#gI" x="290"/><use href="#gS" x="356"/><g transform="translate(0 224)"><use href="#gZ"/><use href="#gA" x="112"/><use href="#gR" x="264"/><use href="#gA" x="394"/></g></g>
+<g id="one"><use href="#gL"/><use href="#gU" x="140"/><use href="#gI" x="290"/><use href="#gS" x="356"/><g transform="translate(528 0)"><use href="#gZ"/><use href="#gA" x="112"/><use href="#gR" x="264"/><use href="#gA" x="394"/></g></g>
+<clipPath id="up2"><path d="M-80-60H528L-13.5 500H-80Z"/></clipPath><clipPath id="dn2"><path d="M528-60H640V500H-13.5Z"/></clipPath>
+<clipPath id="upl"><path d="M-60-60H560V108.9L-60 143.3Z"/></clipPath><clipPath id="dnl"><path d="M-60 143.3L560 108.9V260H-60Z"/></clipPath><clipPath id="upr"><path d="M-60-60H620V63L-60 101.4Z"/></clipPath><clipPath id="dnr"><path d="M-60 101.4L620 63V260H-60Z"/></clipPath>
+<clipPath id="up1"><path d="M-60-60H1140V44L-60 152Z"/></clipPath><clipPath id="dn1"><path d="M-60 152L1140 44V260H-60Z"/></clipPath>
+<filter id="ripple" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".008 .11" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="13"/></filter>
+</defs>
+</svg>

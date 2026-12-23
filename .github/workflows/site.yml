@@ -1,130 +1,235 @@
 name: site
 
 # Path-filtered so a Terraform or Lambda change never triggers a site deploy.
-# DECISIONS.md #21 — three workflows, one least-privilege role each.
+# DECISIONS.md #21: three workflows, one least-privilege role each.
+#
+# TO ROLL BACK: open the last good run of this workflow, choose the "publish"
+# job and re-run that job alone. It ships the files that run built, without
+# building again, for as long as the artifact is kept (30 days). After that, or
+# to make it permanent, revert the commit.
 on:
   push:
     branches: [main]
     paths:
       - 'site/**'
       # The corpus is generated from site data by this script and published by
-      # this workflow's S3 sync. A change here changes what the chatbot knows,
-      # so it has to redeploy the site — without this line the builder could
-      # change and the published corpus would silently stay stale.
+      # this workflow. A change here changes what the chatbot knows, so it has
+      # to redeploy the site, or the published corpus would silently stay stale.
       - 'scripts/corpus/**'
       - '.nvmrc'
       - '.github/workflows/site.yml'
+      - '.github/scripts/smoke-site.sh'
   workflow_dispatch:
 
-# Two deploys racing each other can sync in one order and invalidate in the
+# Two deploys racing each other can upload in one order and invalidate in the
 # other, leaving the CDN serving a mix of two builds. Queue instead of
-# cancelling: a cancelled run might have finished its sync already.
+# cancelling: a cancelled run might have finished half its upload already.
 concurrency:
   group: site-deploy
   cancel-in-progress: false
 
-# Default to nothing. The job below opts into exactly what it needs.
+# Default to nothing. Each job below opts into exactly what it needs.
 permissions: {}
 
-env:
-  AWS_REGION: ap-southeast-1
-  SITE_BUCKET: joaqs-online-site-377510222046
-  DISTRIBUTION_ID: E2XCU8WS7OOQ60
+# Naming bash turns on `pipefail`, which the default shell leaves off.
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  deploy:
-    name: build and publish
-    runs-on: ubuntu-latest
-
+  # -------------------------------------------------------------------------
+  # Runs a few hundred npm packages, so it holds nothing worth stealing: no
+  # `id-token`, so no code in here can ask AWS for credentials.
+  # -------------------------------------------------------------------------
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
-      # Required to mint the OIDC token that AWS exchanges for credentials.
-      id-token: write
       contents: read
 
     steps:
-      # Every third-party action is pinned to a full commit SHA, not a tag.
-      # A tag is a movable pointer: whoever controls the action's repository
-      # can repoint v5 at new code, and it runs in a job holding credentials
-      # to your AWS account. A SHA cannot be repointed.
+      # Every action is pinned to a full commit SHA, not a tag. A tag is a
+      # movable pointer: whoever controls the action's repository can repoint v7
+      # at new code. A SHA cannot be repointed. Dependabot keeps them current.
       - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      # No cache: it is state shared with other runs, and this build ships.
       - name: Set up Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # Reads .nvmrc so the runner and the laptop cannot drift apart.
           node-version-file: '.nvmrc'
-          cache: npm
-          cache-dependency-path: site/package-lock.json
+          package-manager-cache: false
 
-      # `npm ci` rather than `npm install`: it installs exactly what
-      # package-lock.json pins and fails if the lock file disagrees with
-      # package.json, instead of quietly resolving something newer.
+      # `npm ci` installs exactly what package-lock.json pins and fails if the
+      # lock file disagrees with package.json. --ignore-scripts is explained in
+      # ci.yml, including why the next step must not have it.
       - name: Install
         working-directory: site
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Build
         working-directory: site
         run: npm run build
 
-      - name: Fail if the build produced nothing
+      - name: Refuse a build that is empty or carries what must not ship
         working-directory: site
         run: |
-          test -f dist/index.html || { echo "dist/index.html missing - refusing to sync"; exit 1; }
-          test -f dist/404.html   || { echo "dist/404.html missing - refusing to sync";   exit 1; }
+          for file in index.html 404.html corpus.json; do
+            test -f "dist/$file" || { echo "::error::dist/$file missing, refusing to publish"; exit 1; }
+          done
+          # Music Luis does not own is for the local copy only (DECISIONS.md #65).
+          test ! -e dist/audio/local || { echo "::error::dist/audio/local present, refusing to publish"; exit 1; }
           echo "built $(find dist -type f | wc -l) files"
+
+      # ci.yml runs beside this workflow, not before it, so the one check that
+      # needs a build is repeated here, where it can stop the deploy.
+      - name: Internal links
+        run: node scripts/links/check.mjs site/dist
+
+      # The exact files the next job publishes, and the rollback copy.
+      - name: Keep the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-dist
+          path: site/dist
+          # Otherwise a .well-known folder would be dropped without a word.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  # -------------------------------------------------------------------------
+  # Holds the AWS credentials, so it runs no package code: it downloads the
+  # finished files and copies them.
+  # -------------------------------------------------------------------------
+  publish:
+    name: publish
+    needs: build
+    # AWS refuses every other branch too. This says so before trying.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      # Required to mint the OIDC token that AWS exchanges for credentials.
+      id-token: write
+      contents: read
+    env:
+      AWS_REGION: ap-southeast-1
+      SITE_BUCKET: joaqs-online-site-377510222046
+      DISTRIBUTION_ID: E2XCU8WS7OOQ60
+
+    steps:
+      - name: Checkout the smoke test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      # Fails if the download does not match the digest recorded at upload.
+      - name: Fetch the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-dist
+          path: dist
+
+      # Checked again because this is the job that can publish it.
+      - name: Refuse what must not ship
+        run: |
+          test -f dist/index.html || { echo "::error::dist/index.html missing, refusing to publish"; exit 1; }
+          test ! -e dist/audio/local || { echo "::error::dist/audio/local present, refusing to publish"; exit 1; }
 
       # No access keys anywhere. GitHub mints a short-lived signed token, AWS
       # verifies it against the OIDC provider and returns temporary
       # credentials scoped to this role.
       - name: Assume the deploy role
-        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::377510222046:role/joaqs-online-site-deploy
           role-session-name: site-deploy-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # --delete makes the bucket an exact mirror of dist/, so stylesheets from
-      # previous builds do not accumulate forever. Safe only because the step
-      # above refuses to continue on an empty build.
-      - name: Sync to S3
-        working-directory: site
-        run: aws s3 sync dist "s3://${SITE_BUCKET}" --delete --no-progress
-
-      # Everything that does NOT carry a content hash in its filename.
+      # `cp` rather than `sync`: sync skips a file whose size and date look
+      # unchanged, and then its cache header, or a rollback, silently does not
+      # apply. A few dozen uploads cost nothing.
       #
-      # Assets under _astro/ are hashed, so a changed stylesheet is a new URL
-      # and the old cache entry is simply never requested again — invalidating
-      # those would discard a cache for no reason.
+      # max-age is for browsers, s-maxage for CloudFront. CloudFront is emptied
+      # after every deploy and browsers cannot be, so only what can never change
+      # is given to browsers for long:
+      #   _astro/     the name contains a hash of the content: a year
+      #   .html       always ask again, or an old page wants deleted files
+      #   the rest    fonts, images, sound, the résumé: an hour
       #
-      # Everything else lives at a stable path and therefore has to be named
-      # here. This used to invalidate only *.html, on the reasoning that HTML
-      # was the only thing at a stable path. That stopped being true as soon as
-      # public/ filled up: og.png, resume.pdf, favicon.svg, the fonts, the
-      # certification emblems and the capstone images are all stable URLs.
-      # S3 objects go up with no Cache-Control, so CloudFront applies the
-      # CachingOptimized default of 24 hours — which meant a replaced OG card
-      # or an updated résumé kept serving the old bytes for a day after a
-      # green deploy, with nothing anywhere reporting a problem.
-      #
-      # Roughly two dozen paths per deploy against 1,000 free per month. If
-      # that ever gets tight, the better fix is Cache-Control at sync time
-      # rather than a bigger invalidation.
-      - name: Invalidate everything not content-hashed
-        working-directory: site/dist
+      # Pages go last, so none is live before the files it needs.
+      - name: Upload
         run: |
-          mapfile -t paths < <(find . -type f -not -path './_astro/*' -printf '/%P\n')
-          paths+=("/")
-          echo "invalidating ${#paths[@]} paths: ${paths[*]}"
-          aws cloudfront create-invalidation \
-            --distribution-id "$DISTRIBUTION_ID" \
-            --paths "${paths[@]}" \
-            --query 'Invalidation.Id' --output text
+          to="s3://${SITE_BUCKET}"
+          aws s3 cp dist/_astro "$to/_astro" --recursive --no-progress \
+            --cache-control 'public,max-age=31536000,immutable'
+          aws s3 cp dist "$to" --recursive --no-progress \
+            --exclude '_astro/*' --exclude '*.html' \
+            --cache-control 'public,max-age=3600,s-maxage=86400'
+          aws s3 cp dist "$to" --recursive --no-progress \
+            --exclude '*' --include '*.html' \
+            --cache-control 'public,max-age=0,s-maxage=86400'
+
+      # Everything, not a list of files. A list built from dist/ cannot name a
+      # page this build removed, which would stay live for a day. AWS also counts
+      # `/*` as one path of the 1,000 free each month, where the list took two
+      # dozen. The cost is one refetch of the hashed files per edge location.
+      - name: Invalidate CloudFront
+        run: |
+          id=$(aws cloudfront create-invalidation \
+            --distribution-id "$DISTRIBUTION_ID" --paths '/*' \
+            --query 'Invalidation.Id' --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID" --id "$id"
+
+      # After the invalidation, so no cached page still points at these files.
+      # --size-only: everything was just uploaded, so this only deletes.
+      - name: Delete files from earlier builds
+        run: aws s3 sync dist "s3://${SITE_BUCKET}" --delete --size-only --no-progress
 
       # A green deploy that leaves the site broken is worse than a red one.
-      - name: Verify the site responds
+      - name: Smoke test
+        run: bash .github/scripts/smoke-site.sh https://joaqs.online "$GITHUB_SHA"
+
+  # -------------------------------------------------------------------------
+  # ADVISORY (DECISIONS.md #21). A performance budget that fails a deploy on a
+  # third-party timing blip trains you to ignore it, so a failure here shows on
+  # the job and does not fail the run.
+  #
+  # It runs here rather than in ci.yml because it audits the live site: there it
+  # started together with the deploy and scored the previous build.
+  # -------------------------------------------------------------------------
+  lighthouse:
+    name: lighthouse (advisory)
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions: {}
+
+    steps:
+      # The live site rather than a local preview: the numbers that matter
+      # include CloudFront, compression and the real TLS handshake.
+      - name: audit
+        env:
+          LIGHTHOUSE_VERSION: 13.8.0
+          npm_config_ignore_scripts: 'true'
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 5 https://joaqs.online/)
-          echo "apex returned $code"
-          [ "$code" = "200" ] || exit 1
+          npx --yes "lighthouse@${LIGHTHOUSE_VERSION}" https://joaqs.online/ \
+            --quiet \
+            --chrome-flags="--headless=new --no-sandbox" \
+            --only-categories=performance,accessibility,best-practices,seo \
+            --output=json --output-path=lh.json
+
+          node -e '
+            const { categories } = JSON.parse(require("fs").readFileSync("lh.json", "utf8"));
+            console.log("| Lighthouse | Score |\n| --- | --- |");
+            for (const { title, score } of Object.values(categories)) {
+              console.log(`| ${title} | ${score === null ? "no result" : Math.round(score * 100)} |`);
+            }
+          ' | tee -a "$GITHUB_STEP_SUMMARY"

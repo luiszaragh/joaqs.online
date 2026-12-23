@@ -1,0 +1,66 @@
+# Weekly update pull requests, so nothing here goes stale unnoticed.
+#
+# - Minor and patch releases arrive together, one pull request per ecosystem.
+#   Major releases arrive alone, because each needs its release notes read.
+# - `cooldown` waits a week after a release. Most hijacked packages are caught
+#   within days, so this skips them. Security fixes ignore it and come at once.
+# - Security fixes need "Dependabot security updates" switched on in Settings.
+# - NOT covered, because Dependabot cannot see a version inside an `env:` block:
+#   gitleaks, lychee, tflint, Terraform and Lighthouse. See workflows/README.md.
+version: 2
+
+updates:
+  # Moves the commit SHA and the version comment beside it together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Manila }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /site
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Manila }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    groups:
+      site:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # The AWS SDK publishes almost daily. One grouped pull request a week.
+  - package-ecosystem: npm
+    directory: /lambda
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Manila }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    groups:
+      lambda:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Providers and .terraform.lock.hcl. The modules only state minimum versions,
+  # so the root folder is the only one with something to update.
+  - package-ecosystem: terraform
+    directory: /infra
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Manila }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    groups:
+      providers:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # checkov and pypdf, the two tools CI installs with pip.
+  - package-ecosystem: pip
+    directory: /.github/requirements
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Manila }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    groups:
+      ci-tools:
+        patterns: ["*"]
+        update-types: [minor, patch]

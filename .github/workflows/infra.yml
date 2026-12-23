@@ -1,50 +1,75 @@
 name: infra
 
-# DECISIONS.md #21 — plan on a pull request posted as a comment, apply on main
-# behind a GitHub Environment approval. The manual approval on apply is the
-# habit an interviewer wants to see and it costs one click.
+# DECISIONS.md #21: plan on a pull request posted as a comment, apply on main
+# behind a GitHub Environment approval.
+#
+#   pull request   check, plan, comment. Nothing can be changed.
+#   main           check, plan, WAIT FOR APPROVAL, apply exactly that plan.
+#
+# The plan is on the run's Summary page while the approval is pending, so the
+# approval is of something you can read. When nothing would change there is
+# nothing to approve and the run ends there.
 on:
   pull_request:
     paths:
       - 'infra/**'
       - '.github/workflows/infra.yml'
+      - '.github/requirements/requirements-checkov.txt'
   push:
     branches: [main]
     paths:
       - 'infra/**'
       - '.github/workflows/infra.yml'
+      - '.github/requirements/requirements-checkov.txt'
   workflow_dispatch:
+    inputs:
+      without_preview:
+        description: 'Skip the plan preview. Only for when the plan role itself cannot be assumed.'
+        type: boolean
+        default: false
 
-# Two applies against one state file is exactly what the S3 lock exists to
-# stop, but failing on a lock is a worse experience than queueing.
+# One queue for main, one per pull request or branch. They used to share a single queue,
+# where an apply waiting for approval held up every pull request, and a newer
+# pull request could push a waiting apply out. The state lock still stops a plan
+# and an apply from overlapping. Never cancel: a killed run can leave that lock.
 concurrency:
-  group: infra
+  group: infra-${{ github.ref }}
   cancel-in-progress: false
 
 permissions: {}
+
+# Naming bash turns on `pipefail`, which the default shell leaves off.
+defaults:
+  run:
+    shell: bash
 
 env:
   AWS_REGION: ap-southeast-1
   TF_VERSION: 1.15.8
   TFLINT_VERSION: v0.59.1
-  CHECKOV_VERSION: 3.2.500
+  # Of tflint_linux_amd64.zip, from checksums.txt on that release. Change both.
+  TFLINT_SHA256: 6108d84282292f11d793dc8038ce08fbc629dcd25324d6f13c63d8100b52e01f
 
 jobs:
   # -------------------------------------------------------------------------
-  # Static checks. No cloud credentials at all — `init -backend=false` skips
+  # Static checks. No cloud credentials at all: `init -backend=false` skips
   # the state bucket, so nothing here can touch or read the account. A gate
   # that needs credentials is a gate you hesitate to run on every push.
   # -------------------------------------------------------------------------
   check:
     name: fmt, validate, tflint, checkov
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      # Checks HashiCorp's signature and the checksum of what it downloads.
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
@@ -53,17 +78,20 @@ jobs:
         working-directory: infra
         run: terraform fmt -check -recursive -diff
 
+      # -lockfile=readonly: a provider that is not the one in the committed lock
+      # file is an error, not a quiet upgrade.
       - name: terraform init (no backend)
         working-directory: infra
-        run: terraform init -backend=false -input=false
+        run: terraform init -backend=false -input=false -lockfile=readonly
 
       - name: terraform validate
         working-directory: infra
         run: terraform validate -no-color
 
-      - uses: terraform-linters/setup-tflint@6e1e0642c0289bd619021bf6b34e3c08ed1e005a # v6
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
         with:
           tflint_version: ${{ env.TFLINT_VERSION }}
+          checksums: ${{ env.TFLINT_SHA256 }}
 
       - name: tflint
         working-directory: infra
@@ -71,44 +99,57 @@ jobs:
           tflint --init
           tflint --recursive --format compact
 
-      # Pinned by version and installed with pip rather than run through a
-      # third-party action — one less action with access to this job.
+      # Installed with pip rather than run through a third-party action: one less
+      # action with access to this job.
       - name: checkov
-        working-directory: infra
         run: |
-          pip install --quiet "checkov==${CHECKOV_VERSION}"
-          checkov --directory . --framework terraform --quiet --compact
+          pip install --quiet -r .github/requirements/requirements-checkov.txt
+          checkov --directory infra --framework terraform --quiet --compact
 
   # -------------------------------------------------------------------------
-  # Plan, on pull requests only, with a read-only role.
+  # Plan with a read-only role: for a pull request, and again on main to show
+  # what the approval below is for.
   # -------------------------------------------------------------------------
   plan:
     name: plan
     needs: check
-    runs-on: ubuntu-latest
-    # A fork's pull request must never reach an AWS role, even a read-only one.
-    # GitHub restricts elevated permissions for fork PRs, but relying on that
-    # alone means the safety lives in someone else's default rather than in
-    # this file.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Pull request: a fork must never reach an AWS role, even a read-only one.
+    # GitHub restricts fork pull requests too, but relying on that alone leaves
+    # the safety in someone else's default rather than in this file. Dependabot
+    # is out as well: it proposes providers nobody has looked at yet, and a plan
+    # runs them. Push a commit to its branch to get the plan once you have.
+    #
+    # Main: the plan role must trust the main branch for this to work.
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]') ||
+      (github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      !inputs.without_preview)
     permissions:
       id-token: write
       contents: read
       pull-requests: write
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      fingerprint: ${{ steps.plan.outputs.fingerprint }}
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      # Subject claim for a pull_request event is
-      # repo:owner@id/repo@id:pull_request — not the branch form.
-      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+      # The subject claim is repo:owner@id/repo@id:pull_request on a pull request
+      # and ...:ref:refs/heads/main on main. The role has to list both.
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::377510222046:role/joaqs-online-infra-plan
           role-session-name: infra-plan-${{ github.run_id }}
@@ -116,22 +157,46 @@ jobs:
 
       - name: terraform init
         working-directory: infra
-        run: terraform init -input=false
+        run: terraform init -input=false -lockfile=readonly
 
+      # A plan runs a branch's Terraform before anyone has read it, so it only gets
+      # a token that can read DNS. Without that token it stops. It never falls back
+      # to the one that can edit.
       - name: terraform plan
+        id: plan
         working-directory: infra
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
         run: |
-          # pipefail matters here: without it `tee` succeeds and a failed plan
-          # is reported as a green step.
-          set -o pipefail
-          terraform plan -no-color -input=false -lock-timeout=120s | tee plan.txt
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error title=No read-only DNS token::Add the repository secret CLOUDFLARE_API_TOKEN_READONLY first. See .github/workflows/README.md."
+            exit 1
+          fi
 
-      - name: comment the plan on the pull request
-        env:
-          GH_TOKEN: ${{ github.token }}
+          # 0 means no changes, 2 means changes, anything else is an error.
+          code=0
+          terraform plan -no-color -input=false -lock-timeout=120s -detailed-exitcode -out=tfplan || code=$?
+          case "$code" in
+            0) changes=false ;;
+            2) changes=true ;;
+            *) exit "$code" ;;
+          esac
+
+          terraform show -no-color tfplan > plan.txt
+          {
+            echo "changes=$changes"
+            # Without last_modified: lambda.yml changes that date on every deploy,
+            # which would make an unchanged plan look different.
+            echo "fingerprint=$(grep -v ' last_modified ' plan.txt | sha256sum | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
+
+      # tfplan itself is never uploaded. A plan file holds every value in clear
+      # text, the IP salt among them, and anyone can download an artifact of a
+      # public repository. plan.txt has them masked.
+      - name: show the plan
         working-directory: infra
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # A GitHub comment caps at 65536 characters. Truncating from the top
           # would hide the summary line, which is the part worth reading, so
@@ -143,18 +208,37 @@ jobs:
             tail -c 60000 plan.txt
             echo '```'
             echo
-            echo "_commit ${GITHUB_SHA:0:7} · run ${GITHUB_RUN_ID}_"
+            echo "_commit ${COMMIT:0:7}, run ${GITHUB_RUN_ID}_"
           } > comment.md
-          gh pr comment "${{ github.event.pull_request.number }}" --body-file comment.md
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      # One comment, kept up to date, so an old plan is never mistaken for the
+      # current one.
+      - name: comment the plan on the pull request
+        if: github.event_name == 'pull_request'
+        working-directory: infra
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body-file comment.md
 
   # -------------------------------------------------------------------------
   # Apply, on main only, behind an Environment approval.
   # -------------------------------------------------------------------------
   apply:
     name: apply
-    needs: check
-    runs-on: ubuntu-latest
-    if: github.event_name != 'pull_request'
+    needs: [check, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Main only, however the run was started. The Environment's own "deployment
+    # branches" rule must say the same, because a branch can edit this line.
+    if: >-
+      !cancelled() &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      needs.check.result == 'success' &&
+      (needs.plan.outputs.changes == 'true' || inputs.without_preview)
     # Declaring an environment does two things: it makes GitHub hold the job
     # until a reviewer approves, and it changes this job's OIDC subject claim
     # to ...:environment:production. The apply role's trust policy is written
@@ -166,14 +250,16 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::377510222046:role/joaqs-online-infra-apply
           role-session-name: infra-apply-${{ github.run_id }}
@@ -181,10 +267,43 @@ jobs:
 
       - name: terraform init
         working-directory: infra
-        run: terraform init -input=false
+        run: terraform init -input=false -lockfile=readonly
 
+      # The approved plan file cannot travel here safely (see above), so this
+      # makes the plan again and refuses it unless it reads the same as the one
+      # that was approved, apart from the date the function was last modified. A change to the account while
+      # the approval was pending stops here.
+      - name: plan again and compare
+        working-directory: infra
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          APPROVED: ${{ needs.plan.outputs.fingerprint }}
+          WITHOUT_PREVIEW: ${{ inputs.without_preview }}
+        run: |
+          terraform plan -no-color -input=false -lock-timeout=120s -out=tfplan
+          terraform show -no-color tfplan > plan.txt
+
+          if [ "$WITHOUT_PREVIEW" = true ]; then
+            echo "::warning title=No preview::This run was approved without a plan to read."
+          elif [ "$(grep -v ' last_modified ' plan.txt | sha256sum | cut -d' ' -f1)" != "$APPROVED" ]; then
+            echo "::error title=Plan changed::This is not the plan that was approved. Nothing was applied. Start the workflow again to review the new one."
+            exit 1
+          fi
+
+      # The saved file, so what is applied is what was just compared.
       - name: terraform apply
         working-directory: infra
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: terraform apply -auto-approve -input=false -lock-timeout=120s
+        run: terraform apply -no-color -input=false -lock-timeout=120s tfplan
+
+      # Terraform does not wait for new headers to reach every edge, so the script
+      # gives them the same time it gives a new build. site.yml checks fewer, because it
+      # can run before this job is approved.
+      - name: smoke test
+        env:
+          EXPECT_HEADERS: >-
+            strict-transport-security x-content-type-options x-frame-options
+            referrer-policy content-security-policy permissions-policy
+            cross-origin-opener-policy
+        run: bash .github/scripts/smoke-site.sh https://joaqs.online

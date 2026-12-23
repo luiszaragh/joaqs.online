@@ -18,16 +18,18 @@ export const profile = {
    * sidebar brand, OG metadata. */
   fullName: 'Luis Joaquin V. Zara',
 
-  /** DECISIONS.md #26 — one label, no slashes. "Junior" does not appear here. */
-  role: 'Cloud & DevOps Engineer',
+  /** DECISIONS.md #65 — the title of the job Luis holds now. Replaces #26's label. */
+  role: 'SRE / DevOps Engineer',
 
-  /** DECISIONS.md #26 — certs first, then the thing recruiters filter on. */
-  availability: 'Open to Cloud/DevOps roles — Metro Manila, hybrid, or remote',
+  /** DECISIONS.md #65 — Luis is employed and not looking. This line says where he
+   * works; `openToWork` is what the chatbot corpus reads, so the bot cannot
+   * offer him to a recruiter. */
+  availability: 'Currently at Amihan Global Strategies',
+  openToWork: false,
 
   location: {
     city: 'Quezon City',
     region: 'Metro Manila',
-    arrangements: ['on-site around Metro Manila', 'hybrid', 'remote'],
   },
 
   /** DECISIONS.md #19 — goes in About, not the H1.
@@ -35,8 +37,7 @@ export const profile = {
    * "graduate (May 2026)", not a bare "2026": this line is also the corpus's
    * `education` field, and a year with no verb reads to the model as an
    * expected date — the bot was telling recruiters Luis is still studying. */
-  level:
-    'BSIT graduate, University of Santo Tomas (May 2026) — open to entry-level and associate roles',
+  level: 'BSIT graduate, University of Santo Tomas (May 2026)',
 
   /**
    * DECISIONS.md #19 — Luis's own words. Use close to verbatim; do not
@@ -58,7 +59,7 @@ export const profile = {
     earned: [
       {
         code: 'DOP-C02',
-        name: 'AWS Certified DevOps Engineer – Professional',
+        name: 'AWS Certified DevOps Engineer - Professional',
         tier: 'professional',
         emblem: '/aws-certified-devops-engineer-professional.png',
         credly: 'https://www.credly.com/badges/600ff36d-aea6-49e9-b84f-34dc2a1db502/public_url',
@@ -67,7 +68,7 @@ export const profile = {
       },
       {
         code: 'SAA-C03',
-        name: 'AWS Certified Solutions Architect – Associate',
+        name: 'AWS Certified Solutions Architect - Associate',
         tier: 'associate',
         emblem: '/aws-certified-solutions-architect-associate.png',
         credly: 'https://www.credly.com/badges/cdb04379-554a-47ff-a0a5-c7868348ab8c/public_url',
@@ -79,7 +80,7 @@ export const profile = {
       // cross-checking the two should find the same words.
       {
         code: 'SOA-C03',
-        name: 'AWS Certified CloudOps Engineer – Associate',
+        name: 'AWS Certified CloudOps Engineer - Associate',
         tier: 'associate',
         emblem: '/aws-certified-cloudops-engineer-associate.png',
         credly: 'https://www.credly.com/badges/5809f1d4-ffc5-47f7-a579-8e8db9de2fad/public_url',
@@ -106,32 +107,65 @@ export const profile = {
 export type Profile = typeof profile;
 
 /**
- * DECISIONS.md #23 — section 05. The capstone is framed as professional work
- * and lands here once the sanitized summary is written (#18, #35).
+ * DECISIONS.md #23 — section 05. Text follows the résumé, which is the source
+ * of record; the Amihan entry is newer than the PDF and is Luis's own wording.
  */
 export const experience = [
   {
+    role: 'SRE / DevOps Engineer',
+    org: 'Amihan Global Strategies',
+    kind: 'Full-time',
+    start: 'Nov 2026',
+    end: 'Present',
+    location: 'Philippines',
+    bullets: [
+      'Manage AWS infrastructure and run security checks, including secrets rotation.',
+      'Produce cost management reports and find ways to reduce cloud spend.',
+    ],
+  },
+  {
     role: 'Delivery Intern',
-    org: 'Noventiq',
+    org: 'Noventiq Services International Philippines Inc.',
     kind: 'Internship',
     start: 'Feb 2026',
     end: 'Jun 2026',
-    duration: '5 mos',
-    location: 'Philippines · Hybrid',
+    location: 'Philippines',
     bullets: [
-      'Developed PowerShell scripts for bulk Microsoft 365 provisioning, UPN-to-alias migration, and SMTP updates for 300+ users and 1,000+ records in a hybrid Microsoft Entra ID environment.',
-      'Assisted with testing and troubleshooting Microsoft 365, Entra ID, Intune, Defender, BitLocker, DLP, and SAML SSO in enterprise lab environments.',
+      'Developed PowerShell scripts to automate bulk Microsoft 365 provisioning, UPN-to-alias migration, and SMTP address updates for 300+ users and 1,000+ records in a hybrid Microsoft Entra ID environment.',
+      'Supported testing and troubleshooting of Microsoft 365, Entra ID, Intune, Defender, BitLocker, Data Loss Prevention (DLP), and SAML single sign-on (SSO) in enterprise lab environments.',
     ],
+  },
+] as const;
+
+/**
+ * The résumé names the capstone client. The site's own pages do not
+ * (DECISIONS.md #18, restated in #57), so the client is described here and
+ * never named.
+ */
+export const education = [
+  {
+    school: 'University of Santo Tomas',
+    degree: 'BS Information Technology, Network and Security Track',
+    start: 'Aug 2022',
+    end: 'May 2026',
+    location: 'Manila, Philippines',
+    capstone: {
+      title: 'Network Server Implementation for a review center',
+      role: 'Project Manager / Network Engineer',
+      slug: 'network-capstone',
+      bullets: [
+        'Designed a segmented, failover-ready network for 500+ users using VLANs, ACLs, and role-based segmentation, upgrading firewall routers, managed PoE switches, and access points to reach 99% uptime and 90%+ wireless coverage.',
+        'Deployed and administered a Kali Linux server running FreeRADIUS, DHCP, and Samba for centralized authentication, network access control, IP address allocation, and secure file sharing.',
+      ],
+    },
   },
 ] as const;
 
 /**
  * DECISIONS.md #14 — a card says "I did a thing"; every project also gets a
  * dedicated page: problem, architecture, key decisions, what broke, outcome.
- *
- * #39 / #43 — launch ships with DevSecOps as the only live project. The
- * remaining two are slots with an honest status rather than "coming soon"
- * cards, which #4 rejected as actively costing credibility.
+ * `highlights` are the résumé's bullets, word for word where the client rule
+ * above allows it.
  */
 export const projects = [
   {
@@ -139,40 +173,38 @@ export const projects = [
     title: 'DevSecOps CI/CD pipeline',
     status: 'live',
     summary:
-      'A Jenkins pipeline that scans, tests, builds, deploys and observes a containerised app on Kubernetes — fifteen stages, five security and quality tools, and a dashboard fed by the pipeline’s own output.',
-    stack: [
-      'Jenkins',
-      'Docker',
-      'Kubernetes',
-      'Trivy',
-      'Gitleaks',
-      'SonarQube',
-      'Prometheus',
-      'Grafana',
-      'Node.js',
+      'A Jenkins pipeline that scans, tests, builds, deploys and observes a containerised app on Kubernetes. Fifteen stages, five security and quality tools, and a dashboard fed by the pipeline’s own output.',
+    stack: ['Jenkins', 'Docker', 'Kubernetes', 'Trivy', 'Gitleaks', 'SonarQube', 'Prometheus', 'Grafana', 'Node.js'],
+    highlights: [
+      'Built a 15-stage Jenkins pipeline that tests (Jest), security-scans (Trivy, SonarQube, Gitleaks), containerizes (Docker), and deploys a Node.js app to Kubernetes with smoke tests and rollback-safe rolling updates.',
+      'Integrated Prometheus metrics, Grafana dashboards, and a live web portal showing scan results, quality gates, and build history after every run, with monitoring health enforced as a build gate.',
+      'Led architecture and code review with AI pair-programming (Claude Code); authored ADRs, runbooks, and a security model so the lab serves as a reference blueprint for production CI/CD.',
     ],
     repo: 'https://github.com/luiszaragh/DevOps-CICD-Pipeline-Project',
   },
-  // The EKS three-tier build is off the page for now (2026-08-31). #39/#43
-  // designed a slot for it on the understanding that the rework would land;
-  // it has not, and a slot advertising work that is not happening is the
-  // "coming soon" card #4 rejected. It returns when there is something to
-  // link to, not before.
+  {
+    slug: 'joaqs-online',
+    title: 'joaqs.online on AWS',
+    status: 'live',
+    summary:
+      'This website: a serverless stack on AWS and Cloudflare, provisioned with Terraform and released by GitHub Actions without a single stored AWS key.',
+    stack: ['Terraform', 'AWS', 'Cloudflare', 'GitHub Actions'],
+    highlights: [
+      'Architected and provisioned 51 AWS and Cloudflare resources across 5 reusable Terraform modules (S3, CloudFront with Origin Access Control, ACM, Lambda, DynamoDB, Cloudflare DNS), with encrypted S3 remote state and state locking. Operated the production stack for under $1/month on pay-per-request serverless infrastructure.',
+      'Eliminated long-lived AWS credentials by federating GitHub Actions to AWS IAM through OIDC, with trust policies scoped to a single repository and branch. Enforced Gitleaks secret scanning across full Git history and Checkov/TFLint policy checks as blocking gates on every infrastructure change.',
+      'Engineered a GitHub Actions CI/CD pipeline that builds, deploys to S3, invalidates the CloudFront cache, and runs a post-deploy health check, releasing every commit to production in about 30 seconds. Codified a $10/month AWS Budgets alarm with SNS alerting to cap spend.',
+      'Developed a serverless AI chatbot on AWS Lambda and Amazon Bedrock with a DynamoDB response cache keyed on a SHA-256 content fingerprint. The cache serves 51% of queries at 0.2 s median latency instead of 1.3 s (6.5× faster) and cuts p95 latency from 2.7 s to 0.24 s.',
+    ],
+    repo: 'https://github.com/luiszaragh/joaqs.online',
+  },
   {
     slug: 'network-capstone',
     title: 'Campus wireless network redesign',
     status: 'live',
     summary:
       'Replaced a flat, unsegmented wireless network at a CPA review centre with a VLAN-segmented one behind a firewall, with RADIUS-backed captive-portal authentication and centrally managed access points.',
-    stack: [
-      'VLAN segmentation',
-      'RADIUS',
-      'DHCP',
-      'Firewall policy',
-      'ACLs',
-      'Captive portal',
-      'Wireless site survey',
-    ],
+    stack: ['VLAN segmentation', 'RADIUS', 'DHCP', 'Firewall policy', 'ACLs', 'Captive portal', 'Wireless site survey'],
+    highlights: education[0].capstone.bullets,
     repo: null,
   },
 ] as const;
@@ -181,55 +213,32 @@ export const projects = [
  * DECISIONS.md #6 — grouped, no proficiency bars. A bar claiming "Terraform
  * 85%" is a number nobody can defend in an interview.
  *
- * Taken from the résumé, which is the source of record, so the site and the
- * PDF a recruiter downloads cannot disagree. The résumé's single "Cloud and
- * Platforms" heading is split in two here only because two platforms on one
- * line reads badly in a definition list; the contents are unchanged.
- *
- * Still absent from the résumé, so still absent here: Prometheus, Grafana,
- * CloudFront, ACM. All are demonstrably used in shipped work, but a site
- * listing skills the résumé does not is a discrepancy a recruiter will notice.
- * Fix the résumé, then this list — in that order.
+ * Copied from the résumé's Technical Skills, group for group, so the site and
+ * the PDF a recruiter downloads cannot disagree.
  */
 export const skills = [
   {
-    group: 'Programming languages',
-    items: ['Java', 'JavaScript', 'PHP', 'Bash', 'HTML', 'CSS', 'Python'],
+    group: 'Cloud (AWS)',
+    items: ['EC2', 'IAM', 'S3', 'VPC', 'CloudFront', 'Lambda', 'DynamoDB', 'Bedrock', 'CloudWatch', 'CloudFormation', 'CodeDeploy'],
   },
   {
-    group: 'Scripting',
-    items: ['Bash', 'PowerShell'],
+    group: 'DevOps and IaC',
+    items: ['Terraform', 'Docker', 'Kubernetes', 'Jenkins', 'GitHub Actions', 'Git', 'GitHub', 'Claude Code'],
   },
   {
-    group: 'Networking',
-    items: ['Cisco', 'AWS networking', 'Windows Server networking', 'TP-Link devices'],
+    group: 'Security and monitoring',
+    items: ['Trivy', 'SonarQube', 'Gitleaks', 'Checkov', 'TFLint', 'Prometheus', 'Grafana'],
   },
   {
-    group: 'Operating systems',
-    items: ['Windows', 'Linux', 'macOS'],
-  },
-  {
-    group: 'Cloud — AWS',
-    items: ['EC2', 'IAM', 'S3', 'VPC', 'CloudWatch', 'CloudFormation', 'CodeBuild', 'CodeDeploy'],
-  },
-  {
-    group: 'Cloud — Microsoft 365',
+    group: 'Microsoft 365',
     items: ['Entra ID', 'Intune', 'Purview', 'Defender', 'Outlook', 'SharePoint'],
   },
   {
-    group: 'Tools',
-    items: [
-      'Git',
-      'GitHub',
-      'GitHub Actions',
-      'Jenkins',
-      'Docker',
-      'Kubernetes',
-      'SonarQube',
-      'Trivy',
-      'Cisco Packet Tracer',
-      'Claude Code',
-      'Terraform',
-    ],
+    group: 'Programming',
+    items: ['Python', 'Bash', 'PowerShell', 'JavaScript', 'Java', 'PHP', 'HTML', 'CSS'],
+  },
+  {
+    group: 'Networking and OS',
+    items: ['Cisco', 'AWS Networking', 'Windows Server', 'TP-Link', 'Cisco Packet Tracer', 'Linux', 'Windows', 'macOS'],
   },
 ] as const;

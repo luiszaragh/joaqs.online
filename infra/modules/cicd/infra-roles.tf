@@ -48,7 +48,7 @@ data "aws_iam_policy_document" "infra_plan_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["${local.oidc_subject_prefix}:pull_request"]
+      values   = ["${local.oidc_subject_prefix}:pull_request", "${local.oidc_subject_prefix}:ref:refs/heads/main"]
     }
   }
 }
@@ -65,10 +65,10 @@ resource "aws_iam_role" "infra_plan" {
 # hand-maintained list can track; an incomplete list produces plans that are
 # silently wrong rather than failing loudly.
 #
-# The tradeoff is real and worth stating: this role can read the account. It
-# cannot change anything, and infra.yml refuses to run the plan job for a pull
-# request opened from a fork, so the only principals who can assume it are
-# people who can already push a branch here.
+# The tradeoff is real and worth stating: this role can read the account, apart
+# from the visitor data denied below. It cannot change anything, and infra.yml
+# refuses to run the plan job for a pull request opened from a fork, so the only
+# principals who can assume it are people who can already push a branch here.
 resource "aws_iam_role_policy_attachment" "infra_plan_readonly" {
   role       = aws_iam_role.infra_plan.name
   policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
@@ -97,6 +97,59 @@ resource "aws_iam_role_policy" "infra_plan_state" {
   name   = "${var.project}-infra-plan-state"
   role   = aws_iam_role.infra_plan.id
   policy = data.aws_iam_policy_document.infra_state_lock.json
+}
+
+# ReadOnlyAccess also reads what visitors left behind: 90 days of IP addresses
+# in the access logs, the questions they typed, and the rows keyed by their
+# hashed address. A plan reads how those are configured, never what is in them,
+# and this role answers to any branch, before review.
+#
+# The IP salt stays readable: it is in the state file and in the function's
+# configuration, and a plan needs both. Without the rows it points at nobody,
+# but it could sign a made-up assistant turn (DECISIONS.md #63).
+data "aws_iam_policy_document" "infra_plan_no_visitor_data" {
+  statement {
+    sid       = "NoAccessLogObjects"
+    effect    = "Deny"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = ["arn:aws:s3:::${var.project}-logs-*/*"]
+  }
+
+  statement {
+    sid    = "NoLogContents"
+    effect = "Deny"
+    actions = [
+      "athena:GetQueryResults",
+      "athena:GetQueryResultsStream",
+      "athena:StartQueryExecution",
+      "logs:FilterLogEvents",
+      "logs:GetLogEvents",
+      "logs:GetLogRecord",
+      "logs:GetQueryResults",
+      "logs:StartLiveTail",
+      "logs:StartQuery",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "NoChatRows"
+    effect = "Deny"
+    actions = [
+      "dynamodb:BatchGetItem",
+      "dynamodb:GetItem",
+      "dynamodb:PartiQLSelect",
+      "dynamodb:Query",
+      "dynamodb:Scan",
+    ]
+    resources = ["arn:aws:dynamodb:*:${var.account_id}:table/${var.project}-*"]
+  }
+}
+
+resource "aws_iam_role_policy" "infra_plan_no_visitor_data" {
+  name   = "${var.project}-infra-plan-no-visitor-data"
+  role   = aws_iam_role.infra_plan.id
+  policy = data.aws_iam_policy_document.infra_plan_no_visitor_data.json
 }
 
 # --- apply role: write, gated behind an Environment approval ----------------
@@ -146,13 +199,14 @@ resource "aws_iam_role" "infra_apply" {
 # actions carry no resource to scope against — CloudFront, ACM and Budgets all
 # behave this way. Named in comments rather than left to be assumed.
 data "aws_iam_policy_document" "infra_apply" {
-  # checkov:skip=CKV_AWS_356:Three statements use "*", and none of them can be
-  # narrowed. GlobalEdgeAndBilling covers cloudfront, acm and budgets — global
-  # services whose create actions carry no resource ARN. ReadOnlyContext and
-  # ReadLogGroups are list calls that AWS evaluates against no single resource.
+  # checkov:skip=CKV_AWS_356:Four statements use "*", and none of them can be
+  # narrowed. GlobalEdgeAndBilling covers cloudfront, acm and budgets, global
+  # services whose create actions carry no resource ARN. ReadOnlyContext,
+  # ReadLogGroups and ReadLogDeliveries are list calls that AWS evaluates
+  # against no single resource.
   # Every other statement in this document is bound to a specific ARN or prefix.
-  # checkov:skip=CKV_AWS_111:Only GlobalEdgeAndBilling of those three writes;
-  # the other two are read-only. The write actions that cannot be constrained by
+  # checkov:skip=CKV_AWS_111:Only GlobalEdgeAndBilling of those four writes;
+  # the others are read-only. The write actions that cannot be constrained by
   # resource are constrained instead at the trust boundary: this role cannot be
   # assumed at all until a human approves the production Environment.
   # checkov:skip=CKV_AWS_109:Permissions-management actions here are bounded to
@@ -218,10 +272,11 @@ data "aws_iam_policy_document" "infra_apply" {
   # only principals whose names start with the project prefix.
   #
   # ACCEPTED RISK, recorded rather than hidden: that prefix includes this role
-  # itself, so the apply role can rewrite its own policy. It is unavoidable
-  # while Terraform manages the CI roles it runs as. The mitigation is the
-  # Environment approval — the role cannot be assumed at all until a human
-  # approves the deployment.
+  # itself, so the apply role can rewrite its own policy, or create another
+  # project role with any policy at all. In effect it is an administrator. The
+  # mitigation is the Environment approval: the role cannot be assumed at all
+  # until a human approves the deployment. A permissions boundary would close
+  # it, and has to be put in place once with administrator credentials.
   statement {
     sid    = "ProjectIamPrincipals"
     effect = "Allow"
@@ -241,12 +296,24 @@ data "aws_iam_policy_document" "infra_apply" {
       "iam:TagRole",
       "iam:UntagRole",
       "iam:ListRoleTags",
-      # Creating the chatbot Lambda hands it an execution role, and handing a
-      # role to a service is its own permission. Bounded to the same prefix as
-      # everything else here: this cannot pass an arbitrary role.
-      "iam:PassRole",
     ]
     resources = ["arn:aws:iam::${var.account_id}:role/${var.project}-*"]
+  }
+
+  # Creating the chatbot Lambda hands it an execution role, and handing a role
+  # to a service is its own permission. Same prefix as above, and only to
+  # Lambda: otherwise this role could start any service with a project role.
+  statement {
+    sid       = "PassRoleToLambda"
+    effect    = "Allow"
+    actions   = ["iam:PassRole"]
+    resources = ["arn:aws:iam::${var.account_id}:role/${var.project}-*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["lambda.amazonaws.com"]
+    }
   }
 
   # --- M5: the chatbot ------------------------------------------------------
@@ -287,6 +354,8 @@ data "aws_iam_policy_document" "infra_apply" {
       "logs:DeleteLogGroup",
       "logs:PutRetentionPolicy",
       "logs:DeleteRetentionPolicy",
+      "logs:PutMetricFilter",
+      "logs:DeleteMetricFilter",
       "logs:TagResource",
       "logs:UntagResource",
       "logs:ListTagsForResource",
@@ -303,8 +372,23 @@ data "aws_iam_policy_document" "infra_apply" {
   statement {
     sid       = "ReadLogGroups"
     effect    = "Allow"
-    actions   = ["logs:DescribeLogGroups"]
+    actions   = ["logs:DescribeLogGroups", "logs:DescribeMetricFilters"]
     resources = ["*"]
+  }
+
+  # The chatbot's alarms (modules/alerts). Their topic is already covered by
+  # BudgetNotifications, which goes by the same name prefix.
+  statement {
+    sid    = "ChatAlarms"
+    effect = "Allow"
+    actions = [
+      "cloudwatch:PutMetricAlarm",
+      "cloudwatch:DeleteAlarms",
+      "cloudwatch:ListTagsForResource",
+      "cloudwatch:TagResource",
+      "cloudwatch:UntagResource",
+    ]
+    resources = ["arn:aws:cloudwatch:*:${var.account_id}:alarm:${var.project}-*"]
   }
 
   # --- M6: the access-log bucket and its delivery path (#22, #62) -----------
@@ -321,7 +405,8 @@ data "aws_iam_policy_document" "infra_apply" {
   }
 
   # CloudWatch Logs "vended log delivery" — the three resources that join
-  # CloudFront to that bucket. Scoped to the account's own delivery resources;
+  # CloudFront to that bucket. The write to the distribution itself is covered
+  # by GlobalEdgeAndBilling. Scoped to the account's own delivery resources;
   # the Describe* calls are list operations that carry no single resource, the
   # same shape as ReadLogGroups above.
   statement {
@@ -361,14 +446,6 @@ data "aws_iam_policy_document" "infra_apply" {
     resources = ["*"]
   }
 
-  # Attaching a delivery to CloudFront is a write against the distribution.
-  statement {
-    sid       = "AllowVendedLogDeliveryForCloudFront"
-    effect    = "Allow"
-    actions   = ["cloudfront:GetDistribution", "cloudfront:UpdateDistribution"]
-    resources = ["*"]
-  }
-
   statement {
     sid    = "OidcProvider"
     effect = "Allow"
@@ -395,6 +472,8 @@ data "aws_iam_policy_document" "infra_apply" {
       "iam:ListPolicies",
       "s3:ListAllMyBuckets",
       "s3:GetBucketLocation",
+      # Evaluated against every alarm at once, like DescribeLogGroups above.
+      "cloudwatch:DescribeAlarms",
     ]
     resources = ["*"]
   }

@@ -1,0 +1,26 @@
+---
+// The end of every project page: the projects this one is not.
+import { projects } from '../../data/profile';
+
+interface Props {
+  /** Slug of the page being read. */
+  current: (typeof projects)[number]['slug'];
+}
+
+const others = projects.filter((p) => p.slug !== Astro.props.current);
+---
+
+<nav class="next" aria-labelledby="next-title">
+  <h2 id="next-title">Other projects</h2>
+  <ul role="list">
+    {
+      others.map((p) => (
+        <li>
+          <a class="cut" href={`/projects/${p.slug}/`}>
+            {p.title}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>

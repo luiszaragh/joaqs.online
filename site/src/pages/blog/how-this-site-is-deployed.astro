@@ -1,72 +1,64 @@
 ---
 import DocumentLayout from '../../layouts/DocumentLayout.astro';
-import Diagram from '../../components/Diagram.astro';
+import { build } from '../../data/build';
+import { deployPipeline, productionStack } from '../../data/diagrams';
 import { posts } from '../../data/posts';
+import { displayDate } from './_display-date';
+import Diagram from '../../components/Diagram.astro';
 
-// Blog post #1 (DECISIONS.md #27, #33) — written from the decision records,
-// not from memory, so the post and the repo cannot drift. Title and summary
-// come from posts.ts, the same file the home page and /blog render, so the
-// three can never disagree.
-//
-// The diagrams are ASCII in <pre>, the same convention as the project pages
-// and README: this site self-hosts everything it renders, and a runtime
-// diagram library from a CDN would contradict the post's own thesis.
+// Blog post #1 (DECISIONS.md #27, #33), written from the decision records, not
+// from memory, so the post and the repo cannot drift. Title and summary come
+// from posts.ts, the same file the home page and /blog render, so the three
+// can never disagree.
 
 const post = posts.find((p) => p.slug === 'how-this-site-is-deployed')!;
 
-// The page and the list must agree, the build enforces it: a page shipping
+// The page and the list must agree, and the build enforces it: a page shipping
 // while posts.ts calls it unpublished is exactly the drift this repo forbids.
 if (post.status !== 'published' || !post.published) {
-  throw new Error('posts.ts does not mark this post as published — fix the entry, not this guard.');
+  throw new Error('posts.ts does not mark this post as published. Fix the entry, not this guard.');
 }
-
-const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateString('en-US', {
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-});
 ---
 
-<DocumentLayout title={`${post.title} — Luis Zara`} description={post.summary} statusLabel="Blog · post 01">
-  <main id="main" class="doc">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <a href="/blog/">Blog</a>
-    </nav>
-
-    <header class="head reveal-fade" data-reveal>
-      <h1>{post.title}</h1>
-      <p class="meta">
-        <time datetime={post.published}>{publishedDisplay}</time>
-      </p>
+<DocumentLayout title={`${post.title} - Luis Zara`} description={post.summary} section="blog">
+  <main id="main" class="page prose">
+    <header class="page-head">
+      <a class="back cut" href="/blog/">Back to the blog</a>
+      <h1 transition:name={`title-${post.slug}`}>{post.title}</h1>
       <p class="summary">{post.summary}</p>
+      <p class="facts">
+        <time datetime={post.published}>{displayDate(post.published)}</time>
+      </p>
     </header>
 
-    <section class="block reveal-fade" data-reveal>
+    <section>
       <p>
         Click-to-deploy hosting would have taken an afternoon. That was the point of not using it.
       </p>
       <p>
         This post is the long version of that sentence: why this site exists, what it actually runs
         on, and how a change to this page travels from a text editor to the CloudFront edge without
-        a single stored cloud credential — with Claude Code doing most of the typing and a pipeline
+        a single stored AWS key, with Claude Code doing most of the typing and a pipeline
         doing all of the deploying.
       </p>
     </section>
 
-    <section class="block reveal-fade" data-reveal>
+    <section>
       <h2>Why I started building it</h2>
       <p>
-        I graduated BSIT (Network &amp; Security track) in May 2026, hold three AWS certifications
-        including the DevOps Professional, and I'm looking for my first Cloud/DevOps role. That
-        makes this site a hiring asset, not a personal creative presence — its job is to be the one
-        link that ties my certs, projects, and GitHub together for a recruiter with forty seconds.
+        I graduated BSIT (Network &amp; Security track) in May 2026 and hold three AWS certifications,
+        including the DevOps Professional. When I built this site I was looking for my first
+        Cloud/DevOps role, and I have since started work as an SRE / DevOps Engineer. So it was never
+        meant as a personal creative presence. Its job was to be the one link that tied my certs,
+        projects, and GitHub together for a reader with forty seconds.
       </p>
       <p>
-        But a portfolio makes a claim, and for a DevOps candidate the claim is about how things
+        But a portfolio makes a claim, and for a DevOps engineer the claim is about how things
         ship. A portfolio that deploys by clicking a button in Vercel leaves the single most
         on-message point on the table. So I deliberately chose the more laborious path:
         <strong>the infrastructure is the artifact</strong>. The site you are reading is the demo;
-        the public repository — the Terraform, the pipelines, the decision records — is the product.
+        the public repository, with the Terraform, the pipelines and the decision records, is the
+        product.
       </p>
       <p>
         That framing decided almost everything downstream. The repo is public, so
@@ -76,89 +68,39 @@ const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateStri
           href="https://github.com/luiszaragh/joaqs.online/blob/main/DECISIONS.md"
           target="_blank"
           rel="noopener noreferrer">DECISIONS.md</a
-        > and six short
+        > and in short
         <a
           href="https://github.com/luiszaragh/joaqs.online/tree/main/docs/adr"
           target="_blank"
           rel="noopener noreferrer">ADRs</a
-        > — because "why did you do it that way" is the interview question, and this site exists to
-        answer it before it's asked.
+        >, because "why did you do it that way" is the question every engineer asks, and this site
+        exists to answer it before it's asked.
       </p>
     </section>
 
-    <section class="block reveal-fade" data-reveal>
+    <section>
       <h2>The idea and the backbone</h2>
       <p>
-        The idea is a document, not an app: a static page with functional chrome — a status bar
-        that shows the deployed commit SHA, a sidebar that knows where you are, an AI assistant
-        that answers from the site's own content. Astro renders all of it to plain static files,
+        The idea was a document, not an app: static pages, plus an AI assistant that answers from the
+        site's own content. The design has changed since I first wrote this; the way it ships has
+        not. Astro renders all of it to plain static files,
         which keeps the hosting story simple and the one interactive feature (the chatbot) cleanly
         separated behind an API path.
       </p>
       <p>Here is the whole production stack:</p>
 
       <Diagram
-        title="Production infrastructure"
-        desc="Cloudflare DNS points at CloudFront, which routes the default path to a private S3 bucket and /api/* to a Lambda Function URL. The Lambda calls Amazon Bedrock, a DynamoDB state table, and reads its corpus from S3. Access logs go to S3 for Athena; a budget alarm notifies over SNS."
-        width={640}
-        height={430}
-        caption="Everything below the browser is Terraform — two providers, four modules, state in S3."
-      >
-        <text x="8" y="14" class="note">DNS</text>
-        <rect x="8" y="22" width="200" height="34" rx="3" class="box" />
-        <text x="20" y="37" class="label">Cloudflare DNS</text>
-        <text x="20" y="50" class="sub">DNS-only · in Terraform</text>
-        <path d="M108,58 L108,84" class="link" />
-
-        <rect x="8" y="86" width="200" height="46" rx="3" class="box box--key" />
-        <text x="20" y="106" class="label label--on-key">CloudFront</text>
-        <text x="20" y="121" class="sub sub--on-key">HTTPS · ACM cert in us-east-1</text>
-
-        <path d="M108,134 L108,162 L60,162 L60,188" class="link" />
-        <path d="M108,134 L108,162 L340,162 L340,188" class="link" />
-        <text x="70" y="155" class="sub">default (OAC)</text>
-        <text x="200" y="155" class="sub">/api/* (OAC, SigV4)</text>
-
-        <rect x="8" y="190" width="180" height="46" rx="3" class="box" />
-        <text x="20" y="210" class="label">S3 bucket</text>
-        <text x="20" y="225" class="sub">private · Astro output</text>
-
-        <rect x="250" y="190" width="200" height="46" rx="3" class="box" />
-        <text x="262" y="210" class="label">Lambda Function URL</text>
-        <text x="262" y="225" class="sub">auth = AWS_IAM</text>
-
-        <path d="M350,238 L350,268" class="link" />
-        <path d="M350,268 L120,268 L120,300" class="tie" />
-        <path d="M350,268 L580,268 L580,300" class="tie" />
-        <path d="M350,268 L350,300" class="tie" />
-
-        <rect x="30" y="302" width="180" height="58" rx="3" class="box" />
-        <text x="42" y="321" class="label">Amazon Bedrock</text>
-        <text x="42" y="336" class="sub">Claude Haiku 4.5</text>
-        <text x="42" y="349" class="sub">global inference profile</text>
-
-        <rect x="252" y="302" width="196" height="58" rx="3" class="box" />
-        <text x="264" y="321" class="label">DynamoDB</text>
-        <text x="264" y="336" class="sub">salted-hash limits + cache</text>
-        <text x="264" y="349" class="sub">rows expire by TTL</text>
-
-        <rect x="490" y="302" width="142" height="58" rx="3" class="box" />
-        <text x="502" y="321" class="label">S3 corpus.json</text>
-        <text x="502" y="336" class="sub">built from the site</text>
-        <text x="502" y="349" class="sub">read on cold start</text>
-
-        <text x="8" y="392" class="note">Alongside</text>
-        <text x="8" y="410" class="sub">access logs → S3, 90-day lifecycle → Athena on demand</text>
-        <text x="8" y="424" class="sub">budget alarm ($10, in Terraform) → SNS → email</text>
-      </Diagram>
+        diagram={productionStack}
+        caption="The production stack. Every box is defined in Terraform."
+      />
 
       <p>
-        Everything above the browser is Terraform — two providers (<code>aws</code> and
-        <code>cloudflare</code>), four modules, state in S3 with native locking. A few of these
-        boxes carry a decision worth naming:
+        All of it is Terraform: two providers (<code>aws</code> and <code>cloudflare</code>), five
+        modules, and state in S3 with native locking. A few of these boxes carry a decision worth
+        naming:
       </p>
 
-      <dl class="decisions">
+      <dl class="terms">
         <div>
           <dt>The S3 bucket is private</dt>
           <dd>
@@ -169,15 +111,15 @@ const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateStri
         <div>
           <dt>The ACM certificate lives in us-east-1</dt>
           <dd>
-            while everything else is in ap-southeast-1 — CloudFront requires it, and it's a classic
-            gotcha worth an ADR of its own.
+            Everything else is in ap-southeast-1. CloudFront requires the certificate there, and it's a
+            classic gotcha worth writing down.
           </dd>
         </div>
         <div>
           <dt>Cloudflare stays DNS-only (grey cloud)</dt>
           <dd>
             Proxying would stack two CDNs and, worse, CloudFront's access logs would record
-            Cloudflare's edge IPs instead of visitors' — silently destroying the analytics. The DNS
+            Cloudflare's edge IPs instead of visitors', silently destroying the analytics. The DNS
             records are managed by Terraform's <code>cloudflare</code> provider, so the stack is
             genuinely cross-vendor and a future domain migration is a variable change.
           </dd>
@@ -190,11 +132,10 @@ const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateStri
           </dd>
         </div>
         <div>
-          <dt>There is no API key anywhere in this stack</dt>
+          <dt>The chatbot needs no API key</dt>
           <dd>
             The Lambda calls Claude Haiku 4.5 through Amazon Bedrock with its own execution role.
-            No Secrets Manager, no rotation, nothing to leak — the "no long-lived credentials"
-            claim covers the chatbot too.
+            No Secrets Manager, no rotation, nothing to leak.
           </dd>
         </div>
         <div>
@@ -202,7 +143,7 @@ const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateStri
           <dd>
             The assistant's knowledge is a corpus generated from the site's own content at build
             time, stuffed into a prompt-cached system prompt. Retrieval infrastructure over a
-            handful of documents is résumé-driven development — and a build gate fails if the
+            handful of documents is résumé-driven development, and a build gate fails if the
             corpus outgrows the premise.
           </dd>
         </div>
@@ -216,19 +157,20 @@ const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateStri
         <div>
           <dt>The cost control is code</dt>
           <dd>
-            An AWS Budget alarm at $10/month, defined in Terraform, alerting over SNS. The whole
-            stack runs at under a dollar a month.
+            An AWS Budget alarm at $10/month, defined in Terraform, alerting over SNS. An alarm only
+            tells, and hours late, so the chatbot also stops itself after 100 model calls a day. The
+            whole stack runs at under a dollar a month.
           </dd>
         </div>
       </dl>
     </section>
 
-    <section class="block reveal-fade" data-reveal>
+    <section>
       <h2>Claude Code and the pipelines</h2>
 
       <h3>Decisions first, code second</h3>
       <p>
-        Before any code existed, I spent three days in structured planning sessions with Claude —
+        Before any code existed, I spent three days in structured planning sessions with Claude:
         seven rounds of questioning that settled 45 decisions, each recorded with its reasoning
         <em>and its rejected alternatives</em>. That record, DECISIONS.md, turned out to be the
         highest-leverage file in the repo, for two readers at once: future-me, and the agent
@@ -239,8 +181,8 @@ const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateStri
       <p>
         The building itself was Claude Code end to end: the Terraform modules, the Astro
         components, the workflows, the Lambda handler. I run it with a bench of role-scoped
-        subagents — a pipeline engineer for the workflows, an IaC engineer for the Terraform, a
-        read-only security reviewer that audits before anything merges — and the division of labour
+        subagents (a pipeline engineer for the workflows, an IaC engineer for the Terraform, a
+        read-only security reviewer that audits before anything merges), and the division of labour
         is deliberate: <strong>the agent writes, automation verifies, and I approve</strong>. My
         hands stay on exactly two controls: reviewing the pull request (with the
         <code>terraform plan</code> posted into it as a comment), and clicking approve on the
@@ -254,71 +196,29 @@ const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateStri
       </p>
 
       <Diagram
-        title="CI/CD pipeline"
-        desc="Every push and pull request runs ci.yml, which holds no credentials: gitleaks over full history, a resume PDF text scan, the Astro build, a link check and an advisory Lighthouse run. On merge to main, path filters route the change to one of three workflows — site.yml, infra.yml or lambda.yml — each assuming its own least-privilege role over OIDC. infra.yml additionally waits for a human to approve the production environment before applying."
-        width={640}
-        height={400}
-        caption="Three workflows, one least-privilege role each, and no long-lived AWS keys anywhere."
-      >
-        <text x="232" y="14" class="note">push / pull request</text>
-        <path d="M300,20 L300,32" class="link" />
+        diagram={deployPipeline}
+        caption="Three deploy workflows, one least-privilege role each, and no long-lived AWS keys anywhere."
+      />
 
-        <rect x="46" y="34" width="548" height="74" rx="3" class="box" />
-        <text x="60" y="52" class="label">ci.yml — every push and PR, no credentials</text>
-        <text x="60" y="70" class="sub">gitleaks, full history + phone-number rule · résumé PDF text scan</text>
-        <text x="60" y="84" class="sub">astro build · link check (lychee)</text>
-        <text x="60" y="98" class="sub">Lighthouse — advisory, never blocking</text>
+      <p>The security model is the part I would show another engineer first:</p>
 
-        <path d="M320,110 L320,134" class="link" />
-
-        <rect x="180" y="136" width="280" height="30" rx="3" class="box box--key" />
-        <text x="194" y="156" class="label label--on-key">merge to main — path filters route it</text>
-
-        <path d="M320,168 L320,186" class="link" />
-        <path d="M104,186 L536,186" class="tie" />
-        <path d="M104,186 L104,208" class="link" />
-        <path d="M320,186 L320,208" class="link" />
-        <path d="M536,186 L536,208" class="link" />
-
-        <text x="24" y="224" class="note">site/**</text>
-        <rect x="14" y="230" width="180" height="104" rx="3" class="box" />
-        <text x="28" y="250" class="label">site.yml</text>
-        <text x="28" y="268" class="sub">build → sync to S3</text>
-        <text x="28" y="282" class="sub">invalidate everything</text>
-        <text x="28" y="296" class="sub">not content-hashed</text>
-        <text x="28" y="316" class="sub">verify apex returns 200</text>
-
-        <text x="240" y="224" class="note">infra/**</text>
-        <rect x="230" y="230" width="180" height="104" rx="3" class="box" />
-        <text x="244" y="250" class="label">infra.yml</text>
-        <text x="244" y="268" class="sub">fmt · validate · tflint</text>
-        <text x="244" y="282" class="sub">checkov</text>
-        <text x="244" y="296" class="sub">plan on PR, as a comment</text>
-        <text x="244" y="316" class="sub">approval gate → apply</text>
-
-        <text x="456" y="224" class="note">lambda/**</text>
-        <rect x="446" y="230" width="180" height="104" rx="3" class="box" />
-        <text x="460" y="250" class="label">lambda.yml</text>
-        <text x="460" y="268" class="sub">package</text>
-        <text x="460" y="282" class="sub">UpdateFunctionCode</text>
-        <text x="460" y="296" class="sub">smoke-test /api/chat</text>
-        <text x="460" y="316" class="sub">through CloudFront</text>
-
-        <path d="M104,336 L104,354 L536,354 L536,336" class="tie" />
-        <text x="130" y="376" class="sub">OIDC — one least-privilege role per credentialed job, no stored AWS keys</text>
-      </Diagram>
-
-      <p>The security model is the part I'd walk an interviewer through:</p>
-
-      <dl class="decisions">
+      <dl class="terms">
         <div>
-          <dt>No long-lived AWS keys exist — anywhere</dt>
+          <dt>No long-lived AWS keys exist, anywhere</dt>
           <dd>
             Each credentialed job assumes its own least-privilege IAM role over GitHub's OIDC
             provider. The site role can write one bucket and invalidate one distribution; the
             Lambda role can update one function's code and nothing else; the plan role is
             read-only; the apply role trusts only the <code>production</code> Environment's subject
             claim, so the human approval is enforced by IAM, not by convention.
+          </dd>
+        </div>
+        <div>
+          <dt>Cloudflare is the one exception</dt>
+          <dd>
+            Its DNS token is stored as an encrypted GitHub secret, never in the code. Pull requests
+            use a token that can only read. The one that can edit is used only by a run from main
+            that a person has approved.
           </dd>
         </div>
         <div>
@@ -349,7 +249,7 @@ const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateStri
       <h3>What broke, because that's the honest half</h3>
       <p>
         A green pipeline is not proof. The chatbot's first deploy failed its smoke test, and I
-        misread the failure as a Bedrock verification delay — it was also two real faults in the
+        misread the failure as a Bedrock verification delay. It was also two real faults in the
         CloudFront-to-Lambda hop: a missing <code>lambda:InvokeFunction</code> permission beside
         <code>InvokeFunctionUrl</code>, and the SigV4 payload-hash requirement on OAC-signed POSTs.
         The smoke test now hashes its payload exactly like the browser does, so it exercises the
@@ -360,113 +260,35 @@ const publishedDisplay = new Date(`${post.published}T00:00:00`).toLocaleDateStri
         failure.
       </p>
       <p>
-        And the first CI apply after that fix failed during <code>plan</code> — the apply role,
+        And the first CI apply after that fix failed during <code>plan</code>. The apply role,
         written back when the stack was just S3 and CloudFront, had never been extended for Lambda
         and DynamoDB. It stayed invisible because those resources had been applied from my laptop,
         so the role was never exercised.
       </p>
       <p class="muted">
         Lesson kept: least-privilege on a Terraform role isn't "what may this change" but "what may
-        this <em>see</em>" — and adding a service to the stack means extending the role in the same
+        this <em>see</em>", and adding a service to the stack means extending the role in the same
         commit.
       </p>
       <p>
-        Both post-mortems are in the decision record, next to the decisions that caused them. The
-        status bar at the bottom of this page shows the commit SHA this site was deployed from,
-        linked to that commit on GitHub. That one detail is the whole post in miniature: the site
-        knows how it got here, and so do I.
+        Both post-mortems are in the decision record, next to the decisions that caused them.
       </p>
+      {
+        build.commitUrl && (
+          <p>
+            This page was built from commit{' '}
+            <a href={build.commitUrl} target="_blank" rel="noopener noreferrer">
+              {build.shortCommit}
+            </a>
+            , and that link shows the change on GitHub. That one detail is the whole post in miniature:
+            the site knows how it got here, and so do I.
+          </p>
+        )
+      }
     </section>
+
+    <nav class="next" aria-label="More from the blog">
+      <a class="cut" href="/blog/">All posts</a>
+    </nav>
   </main>
 </DocumentLayout>
-
-<style>
-  .doc {
-    max-width: var(--page-max);
-    margin-inline: auto;
-    padding: var(--space-lg) var(--page-gutter) var(--space-2xl);
-  }
-
-  .breadcrumb {
-    font-family: var(--font-chrome);
-    font-size: var(--text-xs);
-    margin-bottom: var(--space-md);
-  }
-
-  .head {
-    padding-bottom: var(--space-md);
-    border-bottom: var(--rule-hairline) solid var(--color-rule);
-  }
-
-  h1 {
-    font-size: var(--text-display-s);
-  }
-
-  .meta {
-    margin-top: var(--space-2xs);
-    font-family: var(--font-chrome);
-    font-size: var(--text-2xs);
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    color: var(--color-ink-3);
-  }
-
-  .summary {
-    margin-top: var(--space-sm);
-    font-size: var(--text-lg);
-    color: var(--color-ink-2);
-  }
-
-  .block {
-    margin-top: var(--space-xl);
-  }
-
-  .block h2 {
-    padding-bottom: var(--space-2xs);
-    border-bottom: var(--rule-hairline) solid var(--color-rule);
-    font-size: var(--text-xl);
-    margin-bottom: var(--space-md);
-  }
-
-  .block h3 {
-    font-size: var(--text-lg);
-    margin-block: var(--space-lg) var(--space-sm);
-  }
-
-  .block p {
-    max-width: var(--measure);
-  }
-
-  .block p + p {
-    margin-top: var(--space-sm);
-  }
-
-  .muted {
-    color: var(--color-ink-2);
-  }
-
-  .flow {
-    margin-block: var(--space-md);
-    padding: var(--space-md);
-    background: var(--color-paper-2);
-    border: var(--rule-hairline) solid var(--color-rule);
-    border-radius: var(--radius-sm);
-    font-size: var(--text-2xs);
-    line-height: var(--leading-snug);
-    overflow-x: auto;
-  }
-
-  .decisions {
-    display: grid;
-    gap: var(--space-md);
-  }
-
-  .decisions dt {
-    font-weight: var(--weight-semibold);
-  }
-
-  .decisions dd {
-    margin: var(--space-3xs) 0 0;
-    max-width: var(--measure);
-  }
-</style>

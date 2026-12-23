@@ -58,18 +58,9 @@ const plan = [
     // labels are generic ("Study Hub", "Gym"). Nothing to cover.
     redact: [],
   },
-  {
-    from: 'Figure2.png',
-    to: 'topology-before.png',
-    width: 900,
-    redact: [],
-  },
-  {
-    from: 'Figure5.png',
-    to: 'topology-after.png',
-    width: 900,
-    redact: [],
-  },
+  // The two network maps (Figure2 and Figure5) are left out on purpose. They
+  // name the internet provider, and the page draws both networks itself from
+  // site/src/data/diagrams.ts. Do not add them back.
   {
     from: 'Proof1_Installation of Hardwares.png',
     to: 'evidence-installation.png',
